@@ -1,4 +1,4 @@
-import type { AttendanceDay, AttendanceStatistics } from "./attendance";
+import type { AttendanceDay, MonthlySummary } from "./attendance";
 import type { StaffLookupResult, StaffProfile } from "./staff";
 
 /**
@@ -111,11 +111,12 @@ export type TodayResult =
 /**
  * /history returns the rows and the figures together, in one call.
  *
- * statistics is null when the server has not calculated them - the live
- * backend has no statistics yet. The screen then shows the rows alone rather
- * than working the figures out itself.
+ * summaries holds the server's monthly figures covering the period: one month
+ * for "this_month", every month so far for "this_year". It is empty for
+ * "today" and "this_week" - the backend only summarises whole months, and the
+ * screen shows the rows alone rather than working figures out itself.
  */
 export type HistoryResult =
-  | { kind: "success"; days: AttendanceDay[]; statistics: AttendanceStatistics | null }
+  | { kind: "success"; days: AttendanceDay[]; summaries: MonthlySummary[] }
   | { kind: "offline" }
   | { kind: "error"; message: string };

@@ -1,14 +1,12 @@
 "use client"
 
 import {
-  ArrowRight,
   BadgeCheck,
-  Calendar,
-  ClipboardList,
-  Clock,
   Download,
-  Eye,
+  MailWarning,
   MapPin,
+  UserPlus,
+  Users,
   Search,
   ChevronLeft,
   ChevronRight,
@@ -21,7 +19,58 @@ import { cn } from "@/lib/utils"
 import { LoadingState } from "@/components/states"
 import { InviteAdminPanel } from "./invite-admin"
 import { SeedStaffPanel } from "./seed-staff"
-import { useStaffApprovals, type StaffRow } from "../_hooks/use-staff-approvals"
+import { STAFF_STATUSES, useStaffDirectory, type StaffRow } from "../_hooks/use-staff-directory"
+
+const statusTone: Record<string, string> = {
+  active: "bg-emerald-50 text-nysc",
+  pending_registration: "bg-zinc-100 text-zinc-500",
+  pending_email_verification: "bg-amber-50 text-amber-700",
+  banned: "bg-red-50 text-red-600",
+  deleted: "bg-zinc-100 text-zinc-400",
+}
+
+function StatCard({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  selected,
+  onClick,
+}: {
+  label: string
+  value: number
+  hint: string
+  icon: typeof Users
+  selected: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={cn(
+        "rounded-2xl border bg-white p-5 text-left transition-colors hover:border-nysc/40",
+        selected ? "border-nysc ring-1 ring-nysc/30" : "border-zinc-200/80"
+      )}
+    >
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-[11px] font-semibold tracking-[0.08em] text-zinc-400 uppercase">
+            {label}
+          </p>
+          <p className="mt-3 text-[32px] leading-none font-semibold tracking-tight text-zinc-900 tabular-nums sm:text-[40px]">
+            {value}
+          </p>
+        </div>
+        <span className="flex size-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
+          <Icon className="size-5" />
+        </span>
+      </div>
+      <p className="mt-4 text-sm text-zinc-400">{hint}</p>
+    </button>
+  )
+}
 
 function ProfileAvatar({ staff }: { staff: StaffRow }) {
   return (
@@ -31,14 +80,22 @@ function ProfileAvatar({ staff }: { staff: StaffRow }) {
   )
 }
 
-export function StaffApprovals() {
+/**
+ * Every staff record the server returns for this admin's scope. Staff are not
+ * approved here: they become active by registering on their phone and
+ * verifying their email.
+ */
+export function StaffDirectory() {
   const {
     loading,
     loadError,
     reload,
-    pendingCount,
+    total,
     activeCount,
-    queue,
+    unregisteredCount,
+    unverifiedCount,
+    status,
+    setStatus,
     departments,
     offices,
     query,
@@ -56,7 +113,7 @@ export function StaffApprovals() {
     showingTo,
     filtered,
     exportList,
-  } = useStaffApprovals()
+  } = useStaffDirectory()
 
   return (
     <div className="flex flex-col gap-6">
@@ -65,11 +122,11 @@ export function StaffApprovals() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="max-w-2xl">
           <h1 className="text-[26px] leading-tight font-bold tracking-tight text-zinc-900 sm:text-[32px]">
-            Registration Approvals
+            Staff
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-500">
-            Review and manage pending staff account requests. Approve credentials
-            to grant portal access.
+            Everyone on the server for your office. Seeded staff become active once they
+            register on their phone and verify their email.
           </p>
         </div>
         <Button
@@ -82,83 +139,43 @@ export function StaffApprovals() {
         </Button>
       </div>
 
-      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_280px]">
-        <article className="rounded-2xl border border-zinc-200/80 bg-white p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold tracking-[0.08em] text-zinc-400 uppercase">
-                Total Pending
-              </p>
-              <p className="mt-3 text-[32px] leading-none font-semibold tracking-tight text-zinc-900 sm:text-[40px]">
-                {pendingCount}
-              </p>
-            </div>
-            <span className="flex size-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
-              <ClipboardList className="size-5" />
-            </span>
-          </div>
-          <p className="mt-4 flex items-center gap-1.5 text-sm text-red-500">
-            <Clock className="size-3.5" />
-            Requires action
-          </p>
-        </article>
-
-        <article className="rounded-2xl border border-zinc-200/80 bg-white p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold tracking-[0.08em] text-zinc-400 uppercase">
-                All staff
-              </p>
-              <p className="mt-3 text-[32px] leading-none font-semibold tracking-tight text-zinc-900 sm:text-[40px]">
-                {queue.length}
-              </p>
-            </div>
-            <span className="flex size-11 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
-              <Calendar className="size-5" />
-            </span>
-          </div>
-          <p className="mt-4 text-sm text-zinc-400">Loaded from the server</p>
-        </article>
-
-        <article className="rounded-2xl border border-zinc-200/80 bg-white p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-[11px] font-semibold tracking-[0.08em] text-zinc-400 uppercase">
-                Active staff
-              </p>
-              <p className="mt-3 text-[32px] leading-none font-semibold tracking-tight text-nysc sm:text-[40px]">
-                {activeCount}
-              </p>
-            </div>
-            <span className="flex size-11 items-center justify-center rounded-full bg-emerald-50 text-nysc">
-              <BadgeCheck className="size-5" />
-            </span>
-          </div>
-          <p className="mt-4 text-sm text-nysc">Signed in and verified</p>
-        </article>
-
-        <article className="rounded-2xl bg-[#148a47] p-5 text-white shadow-[0_8px_24px_rgba(20,138,71,0.18)]">
-          <h2 className="text-xl font-semibold">Clear Queue</h2>
-          <p className="mt-1 text-sm text-white/80">
-            {pendingCount} pending on the server
-          </p>
-          <Button
-            className="mt-6 h-9 rounded-lg bg-white px-4 text-nysc hover:bg-white/90"
-            onClick={() => {
-              document.getElementById("approvals-table")?.scrollIntoView({
-                behavior: "smooth",
-                block: "start",
-              })
-            }}
-          >
-            Review
-            <ArrowRight data-icon="inline-end" className="size-4" />
-          </Button>
-        </article>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="All staff"
+          value={total}
+          hint="Every record on the server"
+          icon={Users}
+          selected={status === "all"}
+          onClick={() => setStatus("all")}
+        />
+        <StatCard
+          label="Active"
+          value={activeCount}
+          hint="Registered and verified"
+          icon={BadgeCheck}
+          selected={status === "active"}
+          onClick={() => setStatus("active")}
+        />
+        <StatCard
+          label="Not yet registered"
+          value={unregisteredCount}
+          hint="Seeded, waiting to sign up"
+          icon={UserPlus}
+          selected={status === "pending_registration"}
+          onClick={() => setStatus("pending_registration")}
+        />
+        <StatCard
+          label="Awaiting email"
+          value={unverifiedCount}
+          hint="Registered, email not verified"
+          icon={MailWarning}
+          selected={status === "pending_email_verification"}
+          onClick={() => setStatus("pending_email_verification")}
+        />
       </section>
 
       <section
-        id="approvals-table"
+        id="staff-table"
         className="overflow-hidden rounded-[20px] border border-zinc-200/80 bg-white"
       >
         <div className="flex flex-col gap-3 px-3 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
@@ -176,6 +193,16 @@ export function StaffApprovals() {
           </label>
 
           <div className="flex flex-wrap items-center gap-2">
+            <FilterSelect
+              value={status}
+              onChange={setStatus}
+              aria-label="Filter Status"
+              className="w-full min-w-0 rounded-xl sm:w-auto sm:min-w-40"
+              options={[
+                { value: "all", label: "All statuses" },
+                ...STAFF_STATUSES.map((item) => ({ value: item.value, label: item.label })),
+              ]}
+            />
             <FilterSelect
               value={department}
               onChange={(value) => {
@@ -206,7 +233,7 @@ export function StaffApprovals() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-240 text-left">
+          <table className="w-full min-w-200 text-left">
             <thead>
               <tr className="border-y border-zinc-100 text-[11px] font-semibold tracking-[0.08em] text-zinc-400 uppercase">
                 <th className="px-5 py-3 font-semibold">Profile</th>
@@ -214,22 +241,21 @@ export function StaffApprovals() {
                 <th className="px-5 py-3 font-semibold">
                   Department &amp; Office
                 </th>
-                <th className="px-5 py-3 font-semibold">Reg. Date</th>
+                <th className="px-5 py-3 font-semibold">Registered</th>
                 <th className="px-5 py-3 font-semibold">Status</th>
-                <th className="px-5 py-3 text-right font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10">
+                  <td colSpan={5} className="px-5 py-10">
                     <LoadingState label="Loading staff" />
                   </td>
                 </tr>
               ) : visible.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={5}
                     className="px-5 py-16 text-center text-sm text-zinc-400"
                   >
                     {loadError ?? "No staff match these filters."}
@@ -264,39 +290,15 @@ export function StaffApprovals() {
                       </p>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-500 capitalize">
-                        <span className="size-1.5 rounded-full bg-zinc-400" />
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+                          statusTone[staff.statusKey] ?? "bg-zinc-100 text-zinc-500"
+                        )}
+                      >
+                        <span className="size-1.5 rounded-full bg-current opacity-60" />
                         {staff.status}
                       </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-zinc-300"
-                          aria-label={`View ${staff.name}`}
-                          disabled
-                          title="The server has no staff detail page."
-                        >
-                          <Eye className="size-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          className="h-8 px-3 text-sm font-semibold text-zinc-300"
-                          disabled
-                          title="The server has no reject action."
-                        >
-                          Reject
-                        </Button>
-                        <Button
-                          className="h-8 rounded-lg bg-zinc-200 px-3 text-sm text-zinc-400"
-                          disabled
-                          title="Staff become active when they verify their email."
-                        >
-                          Approve
-                        </Button>
-                      </div>
                     </td>
                   </tr>
                 ))

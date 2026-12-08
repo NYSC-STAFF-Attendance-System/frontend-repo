@@ -1,180 +1,138 @@
 "use client"
 
-import {
-  Building2,
-  CalendarRange,
-  Clock,
-  Download,
-  Printer,
-  RotateCcw,
-  Search,
-  Timer,
-  TrendingDown,
-  TrendingUp,
-  TriangleAlert,
-  UserX,
-} from "lucide-react"
+import { Download, Printer, RotateCcw, Search } from "lucide-react"
 
 import { FilterSelect } from "@/app/admin/_components/filter-select"
 import { Button } from "@/components/ui/button"
-import { DataTable, type DataTableColumn } from "@/components/ui/data-table"
+import { DataTable, Pagination, type DataTableColumn } from "@/components/ui/data-table"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import {
-  ANOMALY_COUNT,
-  directorates,
-  periodRange,
-  reportKpis,
-  reportPeriods,
-  stationFilters,
-  statusFilters,
-  type ReportPeriod,
-  type ReportStaffRow,
-  type ScoreBand,
-} from "../_data"
-import { usePunctualityChart, useReports } from "../_hooks/use-reports"
+import { REPORT_PAGE_SIZE, useReports, type ReportRow } from "../_hooks/use-reports"
 
-const bandClass: Record<ScoreBand, string> = {
-  Perfect: "bg-mint text-nysc-dark",
-  Exemplary: "bg-mint text-nysc-green",
-  High: "bg-nysc-muted text-nysc",
-  Benchmark: "bg-surface-50 text-olive",
-  Compliant: "bg-surface-50 text-slate",
-  Deficient: "bg-danger-soft text-danger",
+/** The server's percentage, trimmed to one decimal place for display. */
+function percent(value: number) {
+  return `${Number.isInteger(value) ? value : value.toFixed(1)}%`
 }
 
-const kpiIcons = {
-  punctuality: Timer,
-  late: Clock,
-  absent: UserX,
-  overrides: TriangleAlert,
-} as const
+function initials(name: string) {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("")
+}
 
-const staffColumns: DataTableColumn<ReportStaffRow>[] = [
+function figure(row: ReportRow, read: (summary: NonNullable<ReportRow["summary"]>) => string) {
+  return row.summary ? read(row.summary) : "—"
+}
+
+const columns: DataTableColumn<ReportRow>[] = [
   {
     id: "staff",
     header: "Staff",
     cell: (row) => (
       <div className="flex items-center gap-2.5">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-mint text-[11px] font-semibold text-nysc-green">
-          {row.initials}
+          {initials(row.fullName)}
         </span>
         <div>
-          <p className="text-sm font-semibold text-ink">{row.name}</p>
+          <p className="text-sm font-semibold text-ink">{row.fullName}</p>
           <p className="text-xs text-slate">{row.staffId}</p>
         </div>
       </div>
     ),
   },
   {
-    id: "station",
-    header: "Station",
+    id: "office",
+    header: "Office",
     className: "text-sm text-olive",
-    cell: (row) => row.station,
+    cell: (row) => row.officeName || "—",
   },
   {
-    id: "days",
-    header: "Days",
+    id: "present",
+    header: "Present",
     className: "text-sm tabular-nums text-ink",
-    cell: (row) => `${row.present}/${row.expected}`,
+    cell: (row) => figure(row, (s) => String(s.daysPresent)),
   },
   {
-    id: "score",
-    header: "Score",
-    cell: (row) => (
-      <span
-        title={row.band}
-        className={cn(
-          "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold",
-          bandClass[row.band]
-        )}
-      >
-        {row.score}%
-      </span>
-    ),
+    id: "absent",
+    header: "Absent",
+    className: "text-sm tabular-nums text-ink",
+    cell: (row) => figure(row, (s) => String(s.daysAbsent)),
   },
   {
-    id: "in",
-    header: "In",
+    id: "late",
+    header: "Late",
     cell: (row) => (
       <span
         className={cn(
           "text-sm tabular-nums",
-          row.late ? "text-danger-muted" : "text-nysc-green"
+          row.summary && row.summary.daysLate > 0 ? "text-danger-muted" : "text-ink"
         )}
       >
-        {row.avgIn}
+        {figure(row, (s) => String(s.daysLate))}
       </span>
     ),
   },
+  {
+    id: "ontime",
+    header: "On time",
+    className: "text-sm tabular-nums text-nysc-green",
+    cell: (row) => figure(row, (s) => percent(s.earlinessPercentage)),
+  },
+  {
+    id: "attendance",
+    header: "Attendance",
+    cell: (row) =>
+      row.summary ? (
+        <span
+          className={cn(
+            "inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+            row.summary.attendancePercentage >= 90
+              ? "bg-mint text-nysc-dark"
+              : "bg-danger-soft text-danger"
+          )}
+        >
+          {percent(row.summary.attendancePercentage)}
+        </span>
+      ) : (
+        "—"
+      ),
+  },
 ]
 
-function PunctualityChart({
-  width,
-  height,
-  line,
-  peak,
-}: {
-  width: number
-  height: number
-  line: string
-  peak: { x: number; y: number }
-}) {
-  return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      className="h-28 w-full"
-      role="img"
-      aria-label="Daily punctuality trend"
-    >
-      <path
-        d={line}
-        className="fill-none stroke-nysc-green"
-        strokeWidth="3"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      <circle cx={peak.x} cy={peak.y} r="4" className="fill-nysc-dark" />
-    </svg>
-  )
-}
-
 export function ReportsPanel() {
-  const {
-    period,
-    query,
-    status,
-    station,
-    anomaliesOnly,
-    page,
-    filtered,
-    setPeriod,
-    setQuery,
-    setStatus,
-    setStation,
-    setPage,
-    showAnomalies,
-    resetTable,
-    exportCsv,
-  } = useReports()
-  const chart = usePunctualityChart()
+  const report = useReports()
+  const from = report.count === 0 ? 0 : (report.page - 1) * REPORT_PAGE_SIZE + 1
+  const to = Math.min(report.page * REPORT_PAGE_SIZE, report.count)
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <h1 className="text-[26px] leading-tight font-bold tracking-tight text-ink sm:text-[32px]">
-            Reports
+            Monthly Report
           </h1>
-          <p className="mt-1.5 text-sm text-olive-muted">{periodRange[period]}</p>
+          <p className="mt-1.5 text-sm text-olive-muted">
+            {report.periodLabel}. Active staff only. Attendance counts weekdays; on time is a share
+            of days present.
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <FilterSelect
-            value={period}
-            options={[...reportPeriods]}
-            aria-label="Period"
+            value={String(report.month)}
+            options={report.monthOptions}
+            aria-label="Month"
             className="min-w-0 flex-1 border-line sm:w-36 sm:flex-none"
-            onChange={(value) => setPeriod(value as ReportPeriod)}
+            onChange={report.setMonth}
+          />
+          <FilterSelect
+            value={String(report.year)}
+            options={report.yearOptions}
+            aria-label="Year"
+            className="w-24 border-line"
+            onChange={report.setYear}
           />
           <Button
             type="button"
@@ -189,163 +147,68 @@ export function ReportsPanel() {
           <Button
             type="button"
             size="icon"
-            aria-label="Export CSV"
+            aria-label="Download this month's records as CSV"
+            title="Download this month's records as CSV"
             className="rounded-full bg-nysc-green text-white hover:bg-nysc-green/90"
-            onClick={exportCsv}
+            onClick={() => void report.exportCsv()}
           >
             <Download className="size-4" />
           </Button>
         </div>
       </div>
 
-      <section className="grid grid-cols-2 overflow-hidden rounded-[20px] border border-line/80 bg-white md:grid-cols-5">
-        {reportKpis.map((kpi) => {
-          const Icon = kpiIcons[kpi.id]
-          return (
-            <article
-              key={kpi.id}
-              className="flex min-w-0 items-center gap-3 border-b border-surface-200 px-3 py-4 sm:px-4 md:border-r md:border-b-0 md:last:border-r-0"
-            >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-50 text-olive-muted">
-                <Icon className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[28px] leading-none font-bold tracking-tight text-ink">
-                  {kpi.value}
-                </p>
-                <p className="mt-1 flex items-center gap-1 text-[11px] text-olive-muted">
-                  {kpi.tone === "up" ? (
-                    <TrendingUp className="size-3 text-nysc-green" />
-                  ) : kpi.tone === "warn" ? (
-                    <TrendingDown className="size-3 text-danger-muted" />
-                  ) : null}
-                  <span className="truncate">{kpi.label}</span>
-                </p>
-              </div>
-            </article>
-          )
-        })}
-        <button
-          type="button"
-          onClick={showAnomalies}
-          className={cn(
-            "flex items-center gap-3 px-4 py-4 text-left transition-colors",
-            anomaliesOnly ? "bg-danger-soft" : "hover:bg-surface-50"
-          )}
-          aria-pressed={anomaliesOnly}
-          aria-label="Show anomalies"
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
-            <TriangleAlert className="size-4" />
-          </span>
-          <div>
-            <p className="text-[28px] leading-none font-bold tracking-tight text-danger">
-              {ANOMALY_COUNT}
-            </p>
-            <p className="mt-1 text-[11px] text-danger-muted">Flagged</p>
-          </div>
-        </button>
-      </section>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <section className="rounded-[20px] border border-line/80 bg-white p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <CalendarRange className="size-4 text-olive-muted" />
-              Trend
-            </h2>
-            <span className="rounded-full bg-mint px-2 py-0.5 text-[11px] font-semibold text-nysc-dark">
-              {chart.peak.value}%
-            </span>
-          </div>
-          <PunctualityChart
-            width={chart.width}
-            height={chart.height}
-            line={chart.line}
-            peak={chart.peak}
-          />
-        </section>
-
-        <section className="rounded-[20px] border border-line/80 bg-white p-4">
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
-            <Building2 className="size-4 text-olive-muted" />
-            Units
-          </h2>
-          <ul className="space-y-3">
-            {directorates.map((item) => (
-              <li key={item.name} className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 truncate text-sm text-ink">
-                  {item.name}
-                </p>
-                {item.flag ? (
-                  <TriangleAlert
-                    className="size-3.5 shrink-0 text-danger-muted"
-                    aria-label={item.flag}
-                  />
-                ) : null}
-                <span className="w-12 shrink-0 text-right text-sm font-semibold tabular-nums text-ink">
-                  {item.score.toFixed(0)}%
-                </span>
-                <div className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-surface-50">
-                  <div
-                    className={cn(
-                      "h-full rounded-full",
-                      item.score >= 90 ? "bg-nysc-green" : "bg-danger-rose"
-                    )}
-                    style={{ width: `${item.score}%` }}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-
       <DataTable
-        data={filtered}
-        columns={staffColumns}
+        data={report.rows}
+        columns={columns}
         getRowId={(row) => row.id}
-        page={page}
-        onPageChange={setPage}
-        empty="No staff match these filters."
-        noun="records"
+        paginate={false}
+        empty={
+          report.loading
+            ? "Loading the report…"
+            : report.error
+              ? report.error
+              : report.query
+                ? "No active staff match this search."
+                : "No active staff in this report."
+        }
         minWidthClass="min-w-180"
         toolbar={
-          <div className="flex flex-col gap-2 border-b border-surface-200 p-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <span className="relative min-w-0 flex-1 sm:min-w-48">
+          <div className="flex flex-col gap-2 border-b border-surface-200 p-3 sm:flex-row sm:items-center">
+            <span className="relative min-w-0 flex-1 sm:max-w-80">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate" />
               <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search"
+                value={report.query}
+                onChange={(event) => report.setQuery(event.target.value)}
+                placeholder="Search name or staff ID"
+                aria-label="Search name or staff ID"
                 className="h-10 rounded-full border-line pl-9 text-sm shadow-none"
               />
             </span>
-            <FilterSelect
-              value={status}
-              options={[...statusFilters]}
-              aria-label="Status"
-              className="w-full border-line sm:w-36"
-              onChange={setStatus}
-            />
-            <FilterSelect
-              value={station}
-              options={[...stationFilters]}
-              aria-label="Station"
-              className="w-full border-line sm:w-40"
-              onChange={(value) => setStation(value)}
-            />
             <Button
               type="button"
               variant="ghost"
               size="icon"
               aria-label="Reset filters"
               className="text-olive-muted"
-              onClick={resetTable}
+              onClick={report.reset}
             >
               <RotateCcw className="size-4" />
             </Button>
           </div>
+        }
+        footer={
+          <>
+            <p className="text-sm text-olive-muted">
+              Showing <span className="font-semibold text-ink">{from}</span> to{" "}
+              <span className="font-semibold text-ink">{to}</span> of{" "}
+              <span className="font-semibold text-ink">{report.count}</span> staff
+            </p>
+            <Pagination
+              page={report.page}
+              pageCount={report.pageCount}
+              onPageChange={report.setPage}
+            />
+          </>
         }
       />
     </div>

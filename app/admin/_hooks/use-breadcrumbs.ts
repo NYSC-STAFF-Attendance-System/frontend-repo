@@ -12,7 +12,6 @@ const sectionCrumbs: { prefix: string; label: string }[] = [
   { prefix: "/admin/attendance", label: "Attendance Management" },
   { prefix: "/admin/reports", label: "Reports" },
   { prefix: "/admin/settings", label: "Settings" },
-  { prefix: "/admin/audit-log", label: "Audit Log" },
 ];
 
 function crumbsFor(pathname: string): Crumb[] {
@@ -30,16 +29,7 @@ function crumbsFor(pathname: string): Crumb[] {
   }
 
   if (section.prefix === "/admin/attendance" && pathname !== "/admin/attendance") {
-    const correction = pathname.match(/^\/admin\/attendance\/([^/]+)\/correct$/);
-    if (correction) {
-      crumbs.push({
-        href: `/admin/attendance/${correction[1]}`,
-        label: "Attendance Details",
-      });
-      crumbs.push({ href: pathname, label: "Record Correction" });
-    } else {
-      crumbs.push({ href: pathname, label: "Attendance Details" });
-    }
+    crumbs.push({ href: pathname, label: "Attendance Details" });
   }
 
   return crumbs;

@@ -9,12 +9,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import { useAppSelector } from "@/lib/store/hooks";
-import { featuredAttendance } from "@/app/admin/attendance/_data";
-import { featuredAuditEvents } from "@/app/admin/audit-log/_data";
 
-export type SearchKind = "person" | "attendance" | "page" | "action" | "audit";
-export type SearchIntent = "late" | "pending" | "qr" | "deficient";
+/**
+ * "find" hits hand the query to a screen that searches the server - staff,
+ * the monthly report, attendance by staff ID. Pages and actions are fixed
+ * shortcuts. Nothing here is sample data.
+ */
+export type SearchKind = "find" | "page" | "action";
+export type SearchIntent = "qr";
 
 export type SearchHit = {
   id: string;
@@ -27,14 +29,46 @@ export type SearchHit = {
   initials?: string;
 };
 
-export const SEARCH_SPARKS = ["late", "pending", "QR poster", "Chinelo", "deficient"] as const;
+export const SEARCH_SPARKS = ["QR poster", "monthly report", "export", "settings"] as const;
 
 export const INTENT_HINT: Record<SearchIntent, string> = {
-  late: "Heard: late arrivals",
-  pending: "Heard: pending approvals",
   qr: "Heard: office QR",
-  deficient: "Heard: deficient stations",
 };
+
+/** Shortest query worth sending to a server-side search. */
+const MIN_FIND_LENGTH = 2;
+
+function findHits(query: string): SearchHit[] {
+  const needle = query.trim();
+  if (needle.length < MIN_FIND_LENGTH) return [];
+  const encoded = encodeURIComponent(needle);
+  return [
+    {
+      id: "find-staff",
+      kind: "find",
+      title: `“${needle}” in staff`,
+      subtitle: "Name or staff ID",
+      href: `/admin/staff?q=${encoded}`,
+      haystack: needle,
+    },
+    {
+      id: "find-report",
+      kind: "find",
+      title: `“${needle}” in the monthly report`,
+      subtitle: "Name or staff ID",
+      href: `/admin/reports?q=${encoded}`,
+      haystack: needle,
+    },
+    {
+      id: "find-attendance",
+      kind: "find",
+      title: `Attendance for staff ID “${needle}”`,
+      subtitle: "Sign-ins and sign-outs, last 7 days",
+      href: `/admin/attendance?q=${encoded}`,
+      haystack: needle,
+    },
+  ];
+}
 
 const PAGES: SearchHit[] = [
   {
@@ -48,34 +82,34 @@ const PAGES: SearchHit[] = [
   {
     id: "page-staff",
     kind: "page",
-    title: "Staff approvals",
-    subtitle: "Pending registrations and devices",
+    title: "Staff",
+    subtitle: "Directory, seeding and admin invites",
     href: "/admin/staff",
-    haystack: "staff pending approval register face id",
+    haystack: "staff directory seed invite admin register",
   },
   {
     id: "page-attendance",
     kind: "page",
     title: "Attendance",
-    subtitle: "Sign-ins, lateness, geofence",
+    subtitle: "Every sign-in and sign-out",
     href: "/admin/attendance",
-    haystack: "attendance late absent checkout gps",
+    haystack: "attendance sign in sign out records late",
   },
   {
     id: "page-reports",
     kind: "page",
-    title: "Reports",
-    subtitle: "Punctuality and deficient stations",
+    title: "Monthly report",
+    subtitle: "Attendance and lateness per staff member",
     href: "/admin/reports",
-    haystack: "reports punctuality deficient csv export",
+    haystack: "reports monthly summary punctuality late absent percentage",
   },
   {
     id: "page-settings",
     kind: "page",
     title: "Settings",
-    subtitle: "Hours, grace, and geofence radius",
+    subtitle: "Office and geofence radius",
     href: "/admin/settings",
-    haystack: "settings hours grace geofence perimeter",
+    haystack: "settings office geofence radius perimeter",
   },
   {
     id: "page-qr",
@@ -84,14 +118,6 @@ const PAGES: SearchHit[] = [
     subtitle: "Print and kiosk the station poster",
     href: "/admin/settings/office-qr",
     haystack: "qr poster kiosk scan token regenerate",
-  },
-  {
-    id: "page-audit",
-    kind: "page",
-    title: "Audit log",
-    subtitle: "Overrides, approvals, device resets",
-    href: "/admin/audit-log",
-    haystack: "audit trail override device reset",
   },
 ];
 
@@ -117,47 +143,28 @@ const ACTIONS: SearchHit[] = [
   {
     id: "action-export",
     kind: "action",
-    title: "Export attendance report",
-    subtitle: "Jump to reports and download CSV",
-    href: "/admin/reports",
+    title: "Export attendance",
+    subtitle: "Download records as CSV",
+    href: "/admin/attendance",
     haystack: "export csv report download",
     badge: "Action",
   },
   {
-    id: "action-late",
+    id: "action-today",
     kind: "action",
-    title: "Show late arrivals",
-    subtitle: "Attendance filtered to late",
-    href: "/admin/attendance?status=Late",
-    haystack: "late arrivals cutoff tardy",
-    badge: "Action",
-  },
-  {
-    id: "action-pending",
-    kind: "action",
-    title: "Review pending staff",
-    subtitle: "Open the approval queue",
-    href: "/admin/staff",
-    haystack: "pending approval review",
-    badge: "Action",
-  },
-  {
-    id: "action-deficient",
-    kind: "action",
-    title: "Deficient stations",
-    subtitle: "Reports filtered to stations behind",
-    href: "/admin/reports?status=Deficient&anomalies=1",
-    haystack: "deficient anomalous stations behind",
+    title: "Today's attendance",
+    subtitle: "Records filtered to today",
+    href: "/admin/attendance?dateRange=Today",
+    haystack: "today sign in late arrivals",
     badge: "Action",
   },
 ];
 
 const PLACEHOLDERS = [
   "Search the portal…",
-  "Try “late today”",
   "Find a staff ID…",
+  "Find a name…",
   "Jump to QR poster",
-  "Who is pending?",
 ];
 
 const RECENT_KEY = "nysc.admin.search.recent";
@@ -226,10 +233,7 @@ function matchIndexes(text: string, needle: string): number[] {
 }
 
 function readIntent(needle: string): SearchIntent | null {
-  if (/\b(late|tardy)\b/i.test(needle)) return "late";
-  if (/\b(pending|approv)/i.test(needle)) return "pending";
   if (/\b(qr|poster|kiosk|scan)\b/i.test(needle)) return "qr";
-  if (/\b(deficient|anomal)/i.test(needle)) return "deficient";
   return null;
 }
 
@@ -284,7 +288,6 @@ function readModKey() {
 
 export function useAdminSearch() {
   const router = useRouter();
-  const pending = useAppSelector((state) => state.staffApprovals.queue);
   const [open, setOpen] = useState(false);
   const [query, setQueryState] = useState("");
   const [active, setActive] = useState(0);
@@ -341,57 +344,17 @@ export function useAdminSearch() {
     return () => window.removeEventListener("keydown", onKey);
   }, [setQuery]);
 
-  const catalog = useMemo<SearchHit[]>(() => {
-    const people: SearchHit[] = pending.map((staff) => ({
-      id: `person-${staff.id}`,
-      kind: "person",
-      title: staff.name,
-      subtitle: `${staff.staffId} · ${staff.department}`,
-      href: `/admin/staff?q=${encodeURIComponent(staff.name)}`,
-      haystack: `${staff.name} ${staff.staffId} ${staff.department} ${staff.office} pending approval`,
-      badge: "Pending",
-      initials: staff.initials,
-    }));
-
-    const attendance: SearchHit[] = featuredAttendance.map((row) => ({
-      id: `att-${row.id}`,
-      kind: "attendance",
-      title: row.name,
-      subtitle: `${row.staffId} · ${row.checkIn ?? "—"} · ${row.location}`,
-      href: `/admin/attendance/${row.id}`,
-      haystack: `${row.name} ${row.staffId} ${row.status} ${row.location} ${row.department} attendance`,
-      badge: row.status.replace("-", " "),
-      initials: row.initials,
-    }));
-
-    const audit: SearchHit[] = featuredAuditEvents.map((event) => ({
-      id: `audit-${event.id}`,
-      kind: "audit",
-      title: event.action,
-      subtitle: `${event.user} · ${event.recordDetail}`,
-      href: `/admin/audit-log?event=${event.id}&q=${encodeURIComponent(event.user)}`,
-      haystack: `${event.action} ${event.user} ${event.recordCode} ${event.recordDetail} ${event.module}`,
-      badge: event.module,
-      initials: event.initials,
-    }));
-
-    return [...people, ...attendance, ...PAGES, ...ACTIONS, ...audit];
-  }, [pending]);
-
   const intent = useMemo(() => readIntent(query), [query]);
 
   const results = useMemo(() => {
     const needle = query.trim();
     if (!needle) return [];
 
-    const ranked = catalog
+    const ranked = [...PAGES, ...ACTIONS]
       .map((hit) => {
         let points = scoreHaystack(`${hit.title} ${hit.subtitle} ${hit.haystack}`, needle);
         if (!points) return null;
-        if (intent === "late" && (hit.badge === "late" || hit.href.includes("status=Late"))) points += 40;
-        if (intent === "pending" && (hit.badge === "Pending" || hit.href === "/admin/staff")) points += 40;
         if (intent === "qr" && hit.href.includes("office-qr")) points += 50;
-        if (intent === "deficient" && hit.href.includes("reports")) points += 40;
         return {
           hit,
           points,
@@ -402,14 +365,19 @@ export function useAdminSearch() {
       .sort((a, b) => b.points - a.points);
 
     const best = ranked[0]?.points ?? 0;
-    return ranked
-      .filter((row) => row.points >= best * 0.55)
-      .slice(0, 8)
-      .map((row, index, list) => ({
-        ...row,
-        showKind: list[index - 1]?.hit.kind !== row.hit.kind,
-      }));
-  }, [catalog, intent, query]);
+    const shortcuts = ranked.filter((row) => row.points >= best * 0.55).slice(0, 5);
+    // Always offered, after the shortcuts: any name or ID could be a match
+    // on the server, and only the server can say.
+    const finds = findHits(needle).map((hit) => ({
+      hit,
+      points: 0,
+      titleParts: [{ text: hit.title, mark: false }],
+    }));
+    return [...shortcuts, ...finds].map((row, index, list) => ({
+      ...row,
+      showKind: list[index - 1]?.hit.kind !== row.hit.kind,
+    }));
+  }, [intent, query]);
 
   const go = useCallback(
     (hit: Pick<SearchHit, "title" | "href" | "kind">) => {

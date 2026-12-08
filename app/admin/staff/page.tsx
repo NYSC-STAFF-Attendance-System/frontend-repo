@@ -1,12 +1,12 @@
 import type { Metadata } from "next"
 
-import { StaffApprovals } from "./_components/staff-approvals"
+import { StaffDirectory } from "./_components/staff-directory"
 
 export const metadata: Metadata = {
-  title: "Registration Approvals | NYSC Portal",
-  description: "Review and manage pending staff account requests.",
+  title: "Staff | NYSC Portal",
+  description: "Every staff record on the server, with registration status.",
 }
 
 export default function StaffPage() {
-  return <StaffApprovals />
+  return <StaffDirectory />
 }

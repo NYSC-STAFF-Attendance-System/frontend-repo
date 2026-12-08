@@ -1,85 +1,81 @@
 import Link from "next/link"
 import {
   ArrowUpRight,
-  BadgeCheck,
   CheckCircle2,
   Clock,
+  Hourglass,
   LogOut,
-  TrendingUp,
   UserPlus,
   UserX,
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import type { DashboardStats } from "../_hooks/use-dashboard"
 
-const cards = [
-  {
-    label: "Total Staff",
-    value: "254",
-    hint: "Active registered",
-    icon: UserPlus,
-    iconClass: "bg-mint text-nysc-green",
-    valueClass: "text-ink",
-  },
-  {
-    label: "Present",
-    value: "198",
-    hint: (
-      <span className="flex items-center gap-1 text-nysc-green">
-        <TrendingUp className="size-3.5" /> 78% on-time
-      </span>
-    ),
-    icon: CheckCircle2,
-    iconClass: "bg-mint text-nysc-green",
-    valueClass: "text-nysc-green",
-  },
-  {
-    label: "Late Arrivals",
-    value: "14",
-    hint: "Past 08:15 cutoff",
-    icon: Clock,
-    iconClass: "bg-danger-wash text-danger-muted",
-    valueClass: "text-danger-muted",
-  },
-  {
-    label: "Absent",
-    value: "18",
-    hint: (
-      <span>
-        Unexcused: <span className="font-medium text-danger">11</span>
-      </span>
-    ),
-    icon: UserX,
-    iconClass: "bg-danger-soft text-danger",
-    valueClass: "text-danger",
-  },
-  {
-    label: "Checked Out",
-    value: "142",
-    hint: "Departure logs",
-    icon: LogOut,
-    iconClass: "bg-surface-50 text-slate",
-    valueClass: "text-ink",
-  },
-  {
-    label: "Approvals",
-    value: "12",
-    hint: (
-      <Link
-        href="/admin/staff"
-        className="inline-flex items-center gap-1 font-medium text-nysc-green hover:underline"
-      >
-        Review requests
-        <ArrowUpRight className="size-3.5" />
-      </Link>
-    ),
-    icon: BadgeCheck,
-    iconClass: "bg-mint text-nysc-green",
-    valueClass: "text-nysc-green",
-  },
-]
+/**
+ * Today's counts. Every figure is a count of records the server returned;
+ * none is a rate or a judgement the backend has not made.
+ */
+export function StatCards({ stats }: { stats: DashboardStats }) {
+  const cards = [
+    {
+      label: "Active Staff",
+      value: stats.activeStaff,
+      hint: "Registered and active",
+      icon: UserPlus,
+      iconClass: "bg-mint text-nysc-green",
+      valueClass: "text-ink",
+    },
+    {
+      label: "Signed In",
+      value: stats.signedInToday,
+      hint: "Today",
+      icon: CheckCircle2,
+      iconClass: "bg-mint text-nysc-green",
+      valueClass: "text-nysc-green",
+    },
+    {
+      label: "Late Arrivals",
+      value: stats.lateToday,
+      hint: "After resumption time",
+      icon: Clock,
+      iconClass: "bg-danger-wash text-danger-muted",
+      valueClass: "text-danger-muted",
+    },
+    {
+      label: "Not Signed In",
+      value: stats.notSignedIn,
+      hint: "Active staff, no record today",
+      icon: UserX,
+      iconClass: "bg-danger-soft text-danger",
+      valueClass: "text-danger",
+    },
+    {
+      label: "Signed Out",
+      value: stats.signedOutToday,
+      hint: "Completed today",
+      icon: LogOut,
+      iconClass: "bg-surface-50 text-slate",
+      valueClass: "text-ink",
+    },
+    {
+      label: "Awaiting Registration",
+      value: stats.awaitingRegistration,
+      hint: (
+        <Link
+          href="/admin/staff"
+          className="inline-flex items-center gap-1 font-medium text-nysc-green hover:underline"
+        >
+          View staff
+          <ArrowUpRight className="size-3.5" />
+        </Link>
+      ),
+      icon: Hourglass,
+      iconClass: "bg-mint text-nysc-green",
+      valueClass: "text-nysc-green",
+    },
+  ]
 
-export function StatCards() {
   return (
     <section className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
       {cards.map((card) => {

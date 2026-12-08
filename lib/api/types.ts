@@ -2,6 +2,8 @@ import type {
   AdminAttendanceListResult,
   AdminAttendanceQuery,
   AdminExportResult,
+  AdminMonthlySummaryQuery,
+  AdminMonthlySummaryResult,
   AdminOfficeListResult,
   AdminOfficeResult,
   AdminStaffListResult,
@@ -116,6 +118,9 @@ export type ApiClient = {
     exportAttendance(
       query: AdminAttendanceQuery & { format: "csv" | "xlsx" },
     ): Promise<AdminExportResult>;
+
+    /** GET /api/attendance/admin/monthly-summary/ - active staff only, paginated. */
+    monthlySummary(query: AdminMonthlySummaryQuery): Promise<AdminMonthlySummaryResult>;
   };
 
   registration: {

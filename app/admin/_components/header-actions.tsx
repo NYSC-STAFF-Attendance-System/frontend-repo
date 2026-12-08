@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  Bell,
   BookOpen,
   CircleHelp,
   LogOut,
@@ -24,7 +23,6 @@ import {
   initialsFor,
   roleLabel,
   useAdminHeader,
-  type HeaderNotice,
 } from "../_hooks/use-admin-header"
 
 const iconButtonClass =
@@ -35,102 +33,9 @@ export function HeaderActions() {
 
   return (
     <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 lg:gap-3">
-      <NotificationsMenu {...header} />
       <HelpMenu go={header.go} />
       <AccountMenu {...header} />
     </div>
-  )
-}
-
-function NotificationsMenu({
-  notices,
-  unreadCount,
-  isUnread,
-  markRead,
-  markAllRead,
-  go,
-}: ReturnType<typeof useAdminHeader>) {
-  return (
-    <Popover>
-      <PopoverTrigger className={iconButtonClass} aria-label="Notifications">
-        <Bell className="size-4" />
-        {unreadCount > 0 ? (
-          <span className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-danger text-[9px] font-bold text-white">
-            {unreadCount}
-          </span>
-        ) : null}
-      </PopoverTrigger>
-      <PopoverContent className="flex w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden">
-        <div className="flex items-start justify-between gap-3 border-b border-line/70 px-4 py-3.5">
-          <div>
-            <PopoverTitle>Notifications</PopoverTitle>
-            <PopoverDescription className="mt-0.5 text-xs">
-              {unreadCount > 0
-                ? `${unreadCount} unread update${unreadCount === 1 ? "" : "s"}`
-                : "You’re caught up"}
-            </PopoverDescription>
-          </div>
-          {unreadCount > 0 ? (
-            <button
-              type="button"
-              onClick={markAllRead}
-              className="text-xs font-semibold text-nysc hover:underline"
-            >
-              Mark all read
-            </button>
-          ) : null}
-        </div>
-        <ul className="max-h-90 overflow-y-auto py-1">
-          {notices.map((notice) => (
-            <li key={notice.id}>
-              <PopoverClose
-                className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-50"
-                onClick={() => {
-                  markRead(notice.id)
-                  go(notice.href)
-                }}
-              >
-                <NoticeRow notice={notice} unread={isUnread(notice.id)} />
-              </PopoverClose>
-            </li>
-          ))}
-        </ul>
-        <div className="border-t border-line/70 px-4 py-3">
-          <PopoverClose
-            className="text-sm font-semibold text-nysc hover:underline"
-            onClick={() => go("/admin/audit-log")}
-          >
-            View audit trail
-          </PopoverClose>
-        </div>
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-function NoticeRow({ notice, unread }: { notice: HeaderNotice; unread: boolean }) {
-  const tone =
-    notice.tone === "warn"
-      ? "bg-danger-soft text-danger"
-      : notice.tone === "ok"
-        ? "bg-mint text-nysc-dark"
-        : "bg-nysc-muted text-nysc"
-
-  return (
-    <>
-      <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full", tone)}>
-        <span className={cn("size-1.5 rounded-full", unread ? "bg-current" : "bg-current/40")} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center justify-between gap-2">
-          <span className={cn("text-sm", unread ? "font-semibold text-ink" : "font-medium text-ink")}>
-            {notice.title}
-          </span>
-          <span className="shrink-0 text-[11px] text-olive-muted">{notice.time}</span>
-        </span>
-        <span className="mt-0.5 block text-xs leading-5 text-olive-muted">{notice.detail}</span>
-      </span>
-    </>
   )
 }
 
@@ -163,10 +68,10 @@ function HelpMenu({ go }: { go: (href: string) => void }) {
             go={go}
           />
           <HelpLink
-            href="/admin/audit-log"
+            href="/admin/attendance"
             icon={BookOpen}
-            title="Audit trail"
-            hint="Every override and device reset is logged here."
+            title="Attendance records"
+            hint="Every sign-in and sign-out, with CSV export."
             go={go}
           />
         </div>

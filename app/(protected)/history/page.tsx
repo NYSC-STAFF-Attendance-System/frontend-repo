@@ -6,7 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDayLabel, timeFromIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { AttendanceDay, AttendanceStatistics } from "@/types";
+import type { AttendanceDay, MonthlySummary } from "@/types";
 
 /**
  * /history - the staff member's own attendance record.
@@ -61,42 +61,85 @@ export default function HistoryPage() {
       ) : null}
 
       {state.name === "ready" ? (
-        state.days.length === 0 ? (
-          <EmptyState
-            title="No attendance in this period"
-            message="Once you scan the code at your office, your days will appear here."
-          />
-        ) : (
-          <>
-            {state.statistics ? <Statistics statistics={state.statistics} /> : null}
+        <>
+          {state.summaries.length === 1 ? <MonthFigures summary={state.summaries[0]} /> : null}
+          {state.summaries.length > 1 ? <YearFigures summaries={state.summaries} /> : null}
+
+          {state.days.length === 0 ? (
+            <EmptyState
+              title="No attendance in this period"
+              message="Once you scan the code at your office, your days will appear here."
+            />
+          ) : (
             <ol className="flex flex-col gap-2">
               {state.days.map((day) => (
                 <DayRow key={day.id} day={day} />
               ))}
             </ol>
-          </>
-        )
+          )}
+        </>
       ) : null}
     </Screen>
   );
 }
 
-function Statistics({ statistics }: { statistics: AttendanceStatistics }) {
+/** The server's percentage as sent, trimmed to one decimal place for display. */
+function percent(value: number): string {
+  return `${Number.isInteger(value) ? value : value.toFixed(1)}%`;
+}
+
+function monthName(summary: MonthlySummary): string {
+  return new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(summary.year, summary.month - 1, 1)),
+  );
+}
+
+function MonthFigures({ summary }: { summary: MonthlySummary }) {
   return (
-    <section aria-label="Summary" className="flex flex-col gap-3">
+    <section aria-label={`${monthName(summary)} summary`} className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2">
-        <Tile label="Days present" value={String(statistics.daysPresent)} />
-        <Tile label="Days absent" value={String(statistics.daysAbsent)} />
-        <Tile label="Late arrivals" value={String(statistics.lateArrivals)} />
-        <Tile label="Attendance" value={`${statistics.attendancePercentage}%`} />
+        <Tile label="Days present" value={String(summary.daysPresent)} />
+        <Tile label="Days absent" value={String(summary.daysAbsent)} />
+        <Tile label="Late arrivals" value={String(summary.daysLate)} />
+        <Tile label="Attendance" value={percent(summary.attendancePercentage)} />
       </div>
 
       <dl className="divide-y divide-border rounded-lg border border-border text-sm">
-        <Row label="Average arrival" value={statistics.averageArrivalTime ?? "—"} />
-        <Row label="Average departure" value={statistics.averageDepartureTime ?? "—"} />
-        <Row label="Early departures" value={String(statistics.earlyDepartures)} />
-        <Row label="Days in a row present" value={String(statistics.consecutiveDaysPresent)} />
+        <Row label="On time, of days present" value={percent(summary.earlinessPercentage)} />
+        <Row label="Late, of days present" value={percent(summary.latenessPercentage)} />
       </dl>
+    </section>
+  );
+}
+
+/**
+ * One row per month, newest first. No year total: combining months is
+ * arithmetic the server has not done, so the screen does not do it either.
+ */
+function YearFigures({ summaries }: { summaries: MonthlySummary[] }) {
+  const newestFirst = [...summaries].sort((a, b) => b.year - a.year || b.month - a.month);
+  return (
+    <section aria-label="Monthly summary" className="flex flex-col gap-2">
+      <h2 className="text-sm font-medium text-muted-foreground">Month by month</h2>
+      <ol className="divide-y divide-border rounded-lg border border-border text-sm">
+        {newestFirst.map((summary) => (
+          <li
+            key={`${summary.year}-${summary.month}`}
+            className="flex items-center justify-between gap-3 px-3 py-2.5"
+          >
+            <div>
+              <p className="font-medium text-foreground">{monthName(summary)}</p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {summary.daysPresent} present · {summary.daysAbsent} absent · {summary.daysLate}{" "}
+                late
+              </p>
+            </div>
+            <p className="text-lg font-semibold text-foreground tabular-nums">
+              {percent(summary.attendancePercentage)}
+            </p>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

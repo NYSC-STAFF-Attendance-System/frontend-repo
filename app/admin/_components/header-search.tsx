@@ -5,7 +5,6 @@ import {
   ClipboardList,
   FileText,
   LayoutDashboard,
-  Logs,
   QrCode,
   Search,
   Settings,
@@ -29,19 +28,15 @@ import {
 } from "../_hooks/use-admin-search";
 
 const kindIcon: Record<SearchKind, typeof Search> = {
-  person: UserRound,
-  attendance: ClipboardList,
+  find: UserRound,
   page: LayoutDashboard,
   action: Zap,
-  audit: Logs,
 };
 
 const kindLabel: Record<SearchKind, string> = {
-  person: "People",
-  attendance: "Attendance",
+  find: "Search for",
   page: "Jump to",
   action: "Do this",
-  audit: "Audit",
 };
 
 export function HeaderSearch() {
@@ -107,7 +102,7 @@ function SearchPanel({
           value={search.query}
           onChange={(event) => search.setQuery(event.target.value)}
           onKeyDown={search.onInputKey}
-          placeholder="People, attendance, pages, actions…"
+          placeholder="Name, staff ID, page or action…"
           className="h-7 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-zinc-400"
           aria-label="Search the portal"
           autoComplete="off"
@@ -138,7 +133,7 @@ function SearchPanel({
         <IdlePanel search={search} />
       ) : search.results.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-olive-muted">
-          Nothing matches “{search.query}”. Try a name, staff ID, or{" "}
+          Type at least two characters to search staff, or try{" "}
           <button
             type="button"
             className="font-semibold text-nysc"
@@ -268,9 +263,9 @@ function IdlePanel({ search }: { search: ReturnType<typeof useAdminSearch> }) {
             onPick={search.go}
           />
           <IdleJump
-            href="/admin/audit-log"
-            icon={Logs}
-            label="Audit log"
+            href="/admin/attendance"
+            icon={ClipboardList}
+            label="Attendance"
             onPick={search.go}
           />
         </div>
@@ -316,8 +311,6 @@ function ResultRow({
   onPick: () => void;
 }) {
   const Icon = kindIcon[hit.kind];
-  const late = hit.badge === "late";
-  const pending = hit.badge === "Pending";
 
   return (
     <button
@@ -335,9 +328,7 @@ function ResultRow({
         <span
           className={cn(
             "flex size-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
-            pending || late
-              ? "bg-danger-soft text-danger"
-              : "bg-nysc-muted text-nysc",
+            "bg-nysc-muted text-nysc",
           )}
         >
           {hit.initials}
@@ -364,9 +355,7 @@ function ResultRow({
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase",
-                pending || late
-                  ? "bg-danger-soft text-danger"
-                  : "bg-surface-50 text-olive-muted",
+                "bg-surface-50 text-olive-muted",
               )}
             >
               {hit.badge}
