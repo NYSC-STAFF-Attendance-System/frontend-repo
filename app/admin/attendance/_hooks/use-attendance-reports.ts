@@ -133,9 +133,9 @@ export function useAttendanceReports() {
             date: row.date ? formatDayLabel(row.date) : "—",
             checkIn: row.signInAt ? timeFromIso(row.signInAt) : null,
             checkOut: row.signOutAt ? timeFromIso(row.signOutAt) : null,
-            status: uiStatus(row.status),
+            status: row.isLate ? "late" : uiStatus(row.status),
             serverStatus: row.status,
-            statusLabel: statusText(row.status),
+            statusLabel: row.isLate ? `${statusText(row.status)} · Late` : statusText(row.status),
             gps: "none",
           })),
         );

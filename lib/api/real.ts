@@ -10,6 +10,7 @@ import type {
   AttendanceOutcome,
   HistoryPeriod,
   LoginResult,
+  MonthlySummary,
   OfficeQrStation,
   StaffProfile,
 } from "@/types";
@@ -52,11 +53,14 @@ import type { ApiClient } from "./types";
  *   POST /api/invites/
  *   GET  /api/attendance/admin/list/
  *   GET  /api/attendance/admin/reports/
+ *   GET  /api/attendance/admin/monthly-summary/
  *
  * Wired for the staff app:
  *   POST /api/staff/login/         staff ID or email, password, device_id
  *   GET  /api/attendance/scan/?t=  resolve a QR token, no geofence
  *   POST /api/attendance/check/    record Sign In or Sign Out, geofence enforced
+ *   GET  /api/attendance/me/history/                  /home and /history
+ *   GET  /api/attendance/me/history/monthly-summary/  /history figures
  *
  * Backend field names are snake_case and the app's are camelCase. All
  * translation happens in this file, so no type or screen has to know.
@@ -102,14 +106,20 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+/** Routes that take the staff JWT: recording attendance and reading your own. */
+function needsStaffToken(path: string): boolean {
+  return path.startsWith("/api/attendance/check") || path.startsWith("/api/attendance/me/");
+}
+
 /**
- * The staff JWT goes to attendance check only. Every other staff route is
- * public, and Django REST's JWT check runs before the permission check: a
- * stale token sent to a public endpoint gets a 401 there too.
+ * The staff JWT goes to the staff-only attendance routes and nowhere else.
+ * Every other staff route is public, and Django REST's JWT check runs before
+ * the permission check: a stale token sent to a public endpoint gets a 401
+ * there too.
  */
 client.interceptors.request.use((config) => {
   const path = (config.url ?? "").split("?")[0];
-  if (!path.startsWith("/api/attendance/check")) return config;
+  if (!needsStaffToken(path)) return config;
   const access = readStaffSession()?.access;
   if (access) {
     config.headers.set("Authorization", `Bearer ${access}`);
@@ -227,6 +237,15 @@ function statusOf(error: unknown): number | null {
   return axios.isAxiosError(error) ? (error.response?.status ?? null) : null;
 }
 
+/**
+ * Shown when the backend crashed (5xx) without a JSON message - Django then
+ * sends its HTML "Server Error (500)" page. Says plainly that the fault is the
+ * server's, so nobody retypes a form that was fine. Worded to avoid every word
+ * the failure matchers in this file look for.
+ */
+const SERVER_ERROR_MESSAGE =
+  "The server ran into a problem and couldn't finish this. Please try again in a few minutes.";
+
 /** The backend's own message for a failed request, if it sent one. */
 function messageOf(error: unknown): string | null {
   if (axios.isAxiosError(error) && (error as { adminSessionExpired?: boolean }).adminSessionExpired) {
@@ -234,7 +253,9 @@ function messageOf(error: unknown): string | null {
   }
   if (!axios.isAxiosError(error)) return null;
   const body = error.response?.data;
-  return body && typeof body === "object" ? text((body as Json).message) : null;
+  const message = body && typeof body === "object" ? text((body as Json).message) : null;
+  if (message) return message;
+  return (error.response?.status ?? 0) >= 500 ? SERVER_ERROR_MESSAGE : null;
 }
 
 /**
@@ -357,7 +378,26 @@ function attendanceFrom(value: Json): AdminAttendanceRow {
     signInAt: text(value.sign_in_at),
     signOutAt: text(value.sign_out_at),
     status: text(value.status) ?? "",
+    isLate: value.is_late === true,
   };
+}
+
+/**
+ * monthly_summaries on an AdminStaffMonthlySummary. The schema types it as a
+ * string (a serializer method field), so a JSON-encoded list is accepted as
+ * well as a real one.
+ */
+function monthlySummariesOf(value: unknown, year: number): MonthlySummary[] {
+  let list = value;
+  if (typeof value === "string") {
+    try {
+      list = JSON.parse(value) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list.filter(isRecord).flatMap((row) => monthlySummaryOf(row, year) ?? []);
 }
 
 function definedParams(input: Record<string, string | number | undefined>): Record<string, string | number> {
@@ -495,9 +535,11 @@ function staffLoginFailureOf(error: unknown, staffIdOrEmail: string): LoginResul
 /**
  * An AttendanceRecord as an AttendanceDay.
  *
- * The backend's status is only signed_in or signed_out - it has no lateness,
- * so minutesLate is always null and a day is never "late". PROVISIONAL until
- * the backend decides whether lateness exists.
+ * The backend's status is only signed_in or signed_out. Lateness arrives as a
+ * separate is_late flag - set when the sign-in is strictly after the office's
+ * resumption time - and takes precedence, because it is the part of the day
+ * worth flagging. The backend does not say by how much, so minutesLate stays
+ * null.
  */
 function attendanceDayOf(data: Json): AttendanceDay {
   const signOutAt = text(data.sign_out_at);
@@ -506,7 +548,7 @@ function attendanceDayOf(data: Json): AttendanceDay {
     date: text(data.attendance_date) ?? "",
     signInAt: text(data.sign_in_at),
     signOutAt,
-    status: signOutAt ? "checked_out" : "present",
+    status: data.is_late === true ? "late" : signOutAt ? "checked_out" : "present",
     minutesLate: null,
     officeId: text(data.office_id) ?? "",
     officeName: text(data.office_name) ?? "",
@@ -538,6 +580,7 @@ function keptToday(staffId: string): AttendanceDay | null {
  * Monday. The period always ends today.
  */
 function periodStart(period: HistoryPeriod, today: string): string {
+  if (period === "this_year") return `${today.slice(0, 4)}-01-01`;
   if (period === "this_month") return `${today.slice(0, 8)}01`;
   if (period === "this_week") {
     const [year, month, day] = today.split("-").map(Number);
@@ -546,6 +589,55 @@ function periodStart(period: HistoryPeriod, today: string): string {
     return date.toISOString().slice(0, 10);
   }
   return today;
+}
+
+/** One AttendanceMonthlySummary row. Year comes from the request; the row has none. */
+function monthlySummaryOf(data: Json, year: number): MonthlySummary | null {
+  const month = numberOf(data.month);
+  if (month === null || month < 1 || month > 12) return null;
+  return {
+    year,
+    month,
+    daysPresent: numberOf(data.days_present) ?? 0,
+    daysAbsent: numberOf(data.days_absent) ?? 0,
+    daysLate: numberOf(data.days_late) ?? 0,
+    earlinessPercentage: numberOf(data.earliness_percentage) ?? 0,
+    latenessPercentage: numberOf(data.lateness_percentage) ?? 0,
+    attendancePercentage: numberOf(data.attendance_percentage) ?? 0,
+  };
+}
+
+/**
+ * Which months to summarise for a /history period, or null for none. An
+ * omitted months parameter means "every month so far this year" to the
+ * backend.
+ */
+function summaryMonths(period: HistoryPeriod, today: string): string | undefined | null {
+  if (period === "this_month") return String(Number(today.slice(5, 7)));
+  if (period === "this_year") return undefined;
+  return null;
+}
+
+/**
+ * A failed read of the staff member's own records. A 401 means the token is
+ * gone or refused, so the session ends here rather than on the next scan.
+ */
+function staffReadFailureOf(error: unknown): { kind: "offline" } | { kind: "error"; message: string } {
+  if (isOffline(error)) return { kind: "offline" };
+  if (statusOf(error) === 401) {
+    clearStaffSession();
+    return { kind: "error", message: SESSION_ENDED_MESSAGE };
+  }
+  return { kind: "error", message: messageOf(error) ?? FALLBACK_MESSAGE };
+}
+
+/** GET /api/attendance/me/history/ as AttendanceDays, newest first. */
+async function readMyDays(): Promise<AttendanceDay[]> {
+  const response = await client.get("/api/attendance/me/history/");
+  return rowsOf(response.data)
+    .map(attendanceDayOf)
+    .filter((day) => day.date !== "")
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /**
@@ -860,6 +952,38 @@ export const realApi: ApiClient = {
         return { kind: "error", message: message ?? FALLBACK_MESSAGE };
       }
     },
+
+    async monthlySummary({ year, months, search, page, pageSize }) {
+      try {
+        const response = await client.get("/api/attendance/admin/monthly-summary/", {
+          params: definedParams({
+            year,
+            months: months?.length ? months.join(",") : undefined,
+            search: search?.trim() || undefined,
+            page,
+            page_size: pageSize,
+          }),
+        });
+        const data = dataOf(response.data);
+        const rows = rowsOf(response.data);
+        return {
+          kind: "success",
+          page: {
+            count: (isRecord(data) ? numberOf(data.count) : null) ?? rows.length,
+            results: rows.map((row) => ({
+              id: text(row.id) ?? text(row.staff_id) ?? "",
+              staffId: text(row.staff_id) ?? "",
+              fullName: fullNameOf(row),
+              department: text(row.department),
+              officeName: text(row.office_name) ?? "",
+              months: monthlySummariesOf(row.monthly_summaries, year),
+            })),
+          },
+        };
+      } catch (error) {
+        return failureOf(error);
+      }
+    },
   },
 
   /**
@@ -1019,23 +1143,55 @@ export const realApi: ApiClient = {
       }
     },
 
-    // No backend endpoint yet. PROVISIONAL: today's record, if this browser
-    // received one.
+    // Today's record from GET /api/attendance/me/history/. There is no
+    // "today" endpoint, so this reads the history and picks today out.
+    //
+    // A network or server failure falls back to the record this browser kept
+    // from its last scan: /scan only uses the answer to word a button, and the
+    // check itself is decided by the server either way. A refused token is
+    // not a network failure, so that one is reported.
     async today() {
+      const date = lagosToday();
       const staffId = readStaffSession()?.profile.staffId;
-      return { kind: "success", date: lagosToday(), day: staffId ? keptToday(staffId) : null };
+      if (!staffId) return { kind: "success", date, day: null };
+      try {
+        const day = (await readMyDays()).find((kept) => kept.date === date) ?? null;
+        if (day) keepDay(day);
+        return { kind: "success", date, day };
+      } catch (error) {
+        if (statusOf(error) === 401) return staffReadFailureOf(error);
+        return { kind: "success", date, day: keptToday(staffId) };
+      }
     },
 
-    // No backend endpoint yet. PROVISIONAL: the records this browser received
-    // in the period. No statistics - those are the server's to calculate.
+    // Records from GET /api/attendance/me/history/, which takes no date
+    // filter, so the period is applied here. Figures from the monthly-summary
+    // endpoint, asked for in parallel when the period covers whole months.
     async history({ period }) {
-      const staffId = readStaffSession()?.profile.staffId;
       const today = lagosToday();
       const from = periodStart(period, today);
-      const days = (staffId ? readDays(staffId) : []).filter(
-        (day) => day.date >= from && day.date <= today,
-      );
-      return { kind: "success", days, statistics: null };
+      const year = Number(today.slice(0, 4));
+      const months = summaryMonths(period, today);
+      try {
+        const [days, summaryResponse] = await Promise.all([
+          readMyDays(),
+          months === null
+            ? Promise.resolve(null)
+            : client.get("/api/attendance/me/history/monthly-summary/", {
+                params: definedParams({ year, months }),
+              }),
+        ]);
+        const summaries = summaryResponse
+          ? rowsOf(summaryResponse.data).flatMap((row) => monthlySummaryOf(row, year) ?? [])
+          : [];
+        return {
+          kind: "success",
+          days: days.filter((day) => day.date >= from && day.date <= today),
+          summaries,
+        };
+      } catch (error) {
+        return staffReadFailureOf(error);
+      }
     },
   },
 };

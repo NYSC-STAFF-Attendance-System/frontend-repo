@@ -65,33 +65,37 @@ export type AttendanceDay = {
 export type TodayProgress = "not_started" | "signed_in" | "complete";
 
 /**
- * Aggregated attendance figures for one staff member over a date range,
- * shown on /history.
+ * One calendar month of attendance figures for one staff member, from
+ * GET /api/attendance/me/history/monthly-summary/ (and, per staff member, the
+ * dashboard's /api/attendance/admin/monthly-summary/).
  *
  * Every number here is calculated by the backend. The frontend does not sum
- * days, does not work out a percentage, and does not average times - it asks
- * for a period and renders what comes back. Two implementations of the same
+ * days, does not work out a percentage, and does not combine months - it asks
+ * for months and renders what comes back. Two implementations of the same
  * arithmetic would eventually disagree, and the server's answer is the one
  * that appears in admin reports.
+ *
+ * Backend rules, for reading the numbers:
+ *   - attendance is measured against weekdays; the current month counts only
+ *     the weekdays elapsed so far
+ *   - earliness and lateness are shares of the days present, not of all days
+ *   - months with no attendance are still returned, with zeros
  */
-export type AttendanceStatistics = {
-  /** Inclusive range the figures cover, YYYY-MM-DD in Africa/Lagos. */
-  periodStart: string;
-  periodEnd: string;
+export type MonthlySummary = {
+  year: number;
+  /** 1-12. */
+  month: number;
   daysPresent: number;
   daysAbsent: number;
-  lateArrivals: number;
-  earlyDepartures: number;
-  /** Whole percentage, 0-100, server-calculated. */
+  daysLate: number;
+  /** 0-100, as the server sent it - may have decimals. */
+  earlinessPercentage: number;
+  latenessPercentage: number;
   attendancePercentage: number;
-  /** Local wall-clock "HH:mm", or null when there is nothing to average. */
-  averageArrivalTime: string | null;
-  averageDepartureTime: string | null;
-  consecutiveDaysPresent: number;
 };
 
 /**
  * The preset ranges offered by the /history filter, matching the Stitch design.
  * "custom" opens a date range picker.
  */
-export type HistoryPeriod = "today" | "this_week" | "this_month" | "custom";
+export type HistoryPeriod = "today" | "this_week" | "this_month" | "this_year" | "custom";

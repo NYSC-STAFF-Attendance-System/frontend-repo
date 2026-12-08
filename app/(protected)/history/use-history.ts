@@ -5,7 +5,7 @@ import { useQueryFilters } from "@/hooks/use-query-filters";
 import { api } from "@/lib/api";
 import type {
   AttendanceDay,
-  AttendanceStatistics,
+  MonthlySummary,
   HistoryPeriod,
   HistoryResult,
 } from "@/types";
@@ -13,12 +13,13 @@ import type {
 type State =
   | { name: "loading" }
   | { name: "error"; message: string }
-  | { name: "ready"; days: AttendanceDay[]; statistics: AttendanceStatistics | null };
+  | { name: "ready"; days: AttendanceDay[]; summaries: MonthlySummary[] };
 
 export const HISTORY_PERIODS: { value: Exclude<HistoryPeriod, "custom">; label: string }[] = [
   { value: "today", label: "Today" },
   { value: "this_week", label: "This week" },
   { value: "this_month", label: "This month" },
+  { value: "this_year", label: "This year" },
 ];
 
 const FILTERS = {
@@ -27,7 +28,7 @@ const FILTERS = {
 
 function toState(result: HistoryResult): State {
   if (result.kind === "success") {
-    return { name: "ready", days: result.days, statistics: result.statistics };
+    return { name: "ready", days: result.days, summaries: result.summaries };
   }
   return {
     name: "error",

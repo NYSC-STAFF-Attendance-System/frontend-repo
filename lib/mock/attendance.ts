@@ -1,4 +1,4 @@
-import type { AttendanceDay, AttendanceStatistics } from "@/types";
+import type { AttendanceDay, MonthlySummary } from "@/types";
 import { mockOffice } from "./office";
 
 /**
@@ -126,28 +126,49 @@ export const mockAttendanceDays: AttendanceDay[] = [
 ];
 
 /**
- * Figures for the same window as the days above, 3 to 16 September 2026.
+ * Monthly figures for 2026, January to the fixed "today" in September, in the
+ * shape GET /api/attendance/me/history/monthly-summary/ returns.
  *
- * Deliberately consistent with that list: ten working days, nine with a
- * sign-in, one absent, two late, and a five-day present streak running back
- * from today to the absence on the 9th. Numbers that do not reconcile with the
- * rows beneath them are the fastest way to lose a reviewer's trust in a demo.
+ * September is consistent with the days above: ten weekdays from the 3rd to the
+ * 16th, nine with a sign-in, one absent, two late. Numbers that do not
+ * reconcile with the rows beneath them are the fastest way to lose a
+ * reviewer's trust in a demo. Earliness and lateness are shares of the days
+ * present, attendance a share of weekdays - the backend's own rules.
  *
  * All of these are server calculations in the real system. The frontend asks
- * for a period and renders the answer.
+ * for months and renders the answer.
  */
-export const mockStatistics: AttendanceStatistics = {
-  periodStart: "2026-09-03",
-  periodEnd: "2026-09-16",
-  daysPresent: 9,
-  daysAbsent: 1,
-  lateArrivals: 2,
-  earlyDepartures: 0,
-  attendancePercentage: 90,
-  averageArrivalTime: "07:59",
-  averageDepartureTime: "16:11",
-  consecutiveDaysPresent: 5,
-};
+function mockMonth(
+  month: number,
+  daysPresent: number,
+  daysAbsent: number,
+  daysLate: number,
+): MonthlySummary {
+  const share = (part: number, whole: number) =>
+    whole === 0 ? 0 : Math.round((part / whole) * 10000) / 100;
+  return {
+    year: 2026,
+    month,
+    daysPresent,
+    daysAbsent,
+    daysLate,
+    earlinessPercentage: share(daysPresent - daysLate, daysPresent),
+    latenessPercentage: share(daysLate, daysPresent),
+    attendancePercentage: share(daysPresent, daysPresent + daysAbsent),
+  };
+}
+
+export const mockMonthlySummaries: MonthlySummary[] = [
+  mockMonth(1, 20, 2, 3),
+  mockMonth(2, 19, 1, 1),
+  mockMonth(3, 21, 1, 4),
+  mockMonth(4, 20, 2, 2),
+  mockMonth(5, 19, 2, 0),
+  mockMonth(6, 21, 1, 2),
+  mockMonth(7, 22, 1, 1),
+  mockMonth(8, 19, 2, 3),
+  mockMonth(9, 9, 1, 2),
+];
 
 /** An empty history, for building the empty state on /history. */
 export const mockEmptyAttendance: AttendanceDay[] = [];

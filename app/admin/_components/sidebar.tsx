@@ -4,16 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ClipboardList,
-  Clock,
   FileText,
   LayoutDashboard,
-  Logs,
   Settings,
   Users,
   X,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { NyscLogo } from "./logo";
 
@@ -23,7 +20,6 @@ const navItems = [
   { href: "/admin/attendance", label: "Attendance", icon: ClipboardList },
   { href: "/admin/reports", label: "Reports", icon: FileText },
   { href: "/admin/settings", label: "Settings", icon: Settings },
-  { href: "/admin/audit-log", label: "Audit Log", icon: Logs },
 ];
 
 export function Sidebar({
@@ -91,10 +87,6 @@ export function Sidebar({
           })}
         </nav>
 
-        <Button className="mt-auto h-11 w-full rounded-full bg-nysc-dark text-[15px] text-white hover:bg-nysc-dark/90">
-          <Clock data-icon="inline-start" className="size-4" />
-          Clock In/Out
-        </Button>
       </aside>
     </>
   );

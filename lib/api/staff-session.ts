@@ -60,17 +60,17 @@ export function clearStaffSession(): void {
 
 const DAYS_KEY = "nysc.staff.days";
 
-/** Enough for the longest /history period, a month, with room to spare. */
+/** Only recent days matter - the fallback is about today. */
 const MAX_DAYS = 62;
 
 /**
  * Attendance records the backend has returned to this browser, newest first.
  *
- * PROVISIONAL: there is no "today" or history endpoint for staff, so /home and
- * /history show these instead. They are the server's own records, so none is
- * ever wrong - but days can be missing, when the person signed in from another
- * browser or cleared site data. Kept apart from the session, and keyed by
- * staff ID, so signing out and back in keeps them.
+ * /home and /history read GET /api/attendance/me/history/. These are the
+ * fallback when that read fails, so /scan can still word its button, and the
+ * source for an "already completed" refusal. They are the server's own
+ * records, so none is ever wrong - but days can be missing. Kept apart from
+ * the session, and keyed by staff ID, so signing out and back in keeps them.
  */
 export function readDays(staffId: string): AttendanceDay[] {
   if (typeof window === "undefined") return [];

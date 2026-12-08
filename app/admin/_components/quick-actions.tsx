@@ -11,35 +11,34 @@ import { cn } from "@/lib/utils"
 
 const actions = [
   {
-    title: "Generate Office QR",
-    description: "Dynamic daily QR code",
+    title: "Office QR Code",
+    description: "Print or display the office poster",
     icon: QrCode,
     iconClass: "bg-mint text-nysc-green",
     href: "/admin/settings/office-qr",
   },
   {
-    title: "Export Attendance Report",
-    description: "CSV, PDF or Excel summary",
+    title: "Export Attendance",
+    description: "Download records as CSV",
     icon: Download,
+    iconClass: "bg-surface-50 text-slate",
+    href: "/admin/attendance",
+  },
+  {
+    title: "Monthly Report",
+    description: "Attendance and lateness per staff member",
+    icon: ClipboardCheck,
     iconClass: "bg-surface-50 text-slate",
     href: "/admin/reports",
   },
   {
-    title: "Review Pending Approvals",
-    description: "Biometric & device requests",
-    icon: ClipboardCheck,
-    iconClass: "bg-surface-50 text-slate",
-    href: "/admin/staff",
-    badge: 12,
-  },
-  {
     title: "Staff Directory",
-    description: "Browse, edit, and onboard",
+    description: "Browse, seed and invite",
     icon: IdCard,
     iconClass: "bg-surface-50 text-slate",
     href: "/admin/staff",
   },
-]
+] as { title: string; description: string; icon: typeof QrCode; iconClass: string; href: string; badge?: number }[]
 
 export function QuickActions() {
   return (

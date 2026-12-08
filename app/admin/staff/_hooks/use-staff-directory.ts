@@ -13,8 +13,18 @@ const FILTERS = {
   q: "",
   department: "all",
   office: "all",
+  status: "all",
   page: 1,
 };
+
+/** The backend's staff statuses, in the order the filter lists them. */
+export const STAFF_STATUSES = [
+  { value: "active", label: "Active" },
+  { value: "pending_registration", label: "Not yet registered" },
+  { value: "pending_email_verification", label: "Awaiting email verification" },
+  { value: "banned", label: "Banned" },
+  { value: "deleted", label: "Deleted" },
+] as const;
 
 export type StaffRow = {
   id: string;
@@ -25,11 +35,14 @@ export type StaffRow = {
   office: string;
   registeredOn: string;
   registeredAt: string;
+  /** Human label for the status. */
   status: string;
+  /** The backend's raw status value, for filtering and colour. */
+  statusKey: string;
 };
 
 function labelStatus(status: string) {
-  return status.replaceAll("_", " ");
+  return STAFF_STATUSES.find((item) => item.value === status)?.label ?? status.replaceAll("_", " ");
 }
 
 function initialsFor(name: string) {
@@ -41,7 +54,7 @@ function initialsFor(name: string) {
     .join("");
 }
 
-export function useStaffApprovals() {
+export function useStaffDirectory() {
   const snackbar = useSnackbar();
   const { filters, setFilters, resetFilters } = useQueryFilters(FILTERS);
   const [rows, setRows] = useState<StaffRow[]>([]);
@@ -77,6 +90,7 @@ export function useStaffApprovals() {
           registeredOn: staff.registeredAt ? formatDayLabel(staff.registeredAt.slice(0, 10)) : "—",
           registeredAt: staff.registeredAt ? timeFromIso(staff.registeredAt) : "",
           status: labelStatus(staff.status || "unknown"),
+          statusKey: staff.status || "unknown",
         })),
       );
     });
@@ -103,13 +117,13 @@ export function useStaffApprovals() {
         staff.staffId.toLowerCase().includes(needle);
       const matchesDepartment = filters.department === "all" || staff.department === filters.department;
       const matchesOffice = filters.office === "all" || staff.office === filters.office;
-      return matchesQuery && matchesDepartment && matchesOffice;
+      const matchesStatus = filters.status === "all" || staff.statusKey === filters.status;
+      return matchesQuery && matchesDepartment && matchesOffice && matchesStatus;
     });
-  }, [filters.department, filters.office, filters.q, rows]);
+  }, [filters.department, filters.office, filters.q, filters.status, rows]);
 
   const page = paginate(filtered, filters.page, DEFAULT_PAGE_SIZE);
-  const pendingCount = rows.filter((row) => row.status.toLowerCase().includes("pending")).length;
-  const activeCount = rows.filter((row) => row.status.toLowerCase() === "active").length;
+  const countOf = (status: string) => rows.filter((row) => row.statusKey === status).length;
 
   const exportList = useCallback(() => {
     const header = "Name,Staff ID,Department,Office,Status,Registered";
@@ -126,17 +140,20 @@ export function useStaffApprovals() {
     loading,
     loadError,
     reload,
-    pendingCount,
-    activeCount,
-    queue: rows,
+    total: rows.length,
+    activeCount: countOf("active"),
+    unregisteredCount: countOf("pending_registration"),
+    unverifiedCount: countOf("pending_email_verification"),
     departments,
     offices,
     query: filters.q,
     department: filters.department,
     office: filters.office,
+    status: filters.status,
     setQuery: (q: string) => setFilters({ q }),
     setDepartment: (department: string) => setFilters({ department }),
     setOffice: (office: string) => setFilters({ office }),
+    setStatus: (status: string) => setFilters({ status, page: 1 }),
     setPage: (pageNumber: number | ((current: number) => number)) =>
       setFilters({
         page: typeof pageNumber === "function" ? pageNumber(filters.page) : pageNumber,

@@ -15,7 +15,7 @@ import {
   mockOfficeQrStation,
   mockScanResolutions,
   mockStaff,
-  mockStatistics,
+  mockMonthlySummaries,
 } from "@/lib/mock";
 import type { StaffProfile, StaffRole } from "@/types";
 
@@ -350,6 +350,9 @@ export const mockApi: ApiClient = {
     async exportAttendance() {
       return { kind: "error", message: "The live API is not connected yet." };
     },
+    async monthlySummary() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
 
     async verifyAdminInvite(token) {
       await wait();
@@ -538,9 +541,17 @@ export const mockApi: ApiClient = {
       return { kind: "success", date: "2026-09-16", day: getToday() };
     },
 
-    async history() {
+    // Days are not filtered by period - the fixtures only cover two weeks.
+    // Summaries follow the real rule: one month, the whole year, or none.
+    async history({ period }) {
       await wait();
-      return { kind: "success", days: mockAttendanceDays, statistics: mockStatistics };
+      const summaries =
+        period === "this_year"
+          ? mockMonthlySummaries
+          : period === "this_month"
+            ? mockMonthlySummaries.filter((summary) => summary.month === 9)
+            : [];
+      return { kind: "success", days: mockAttendanceDays, summaries };
     },
   },
 };
