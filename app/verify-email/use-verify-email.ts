@@ -13,6 +13,30 @@ export type VerifyEmailState =
   | { name: "result"; result: VerifyEmailResult };
 
 /**
+ * One verify request per token for the life of the page.
+ *
+ * The token is single-use, so a second request is refused even when the first
+ * succeeded. React's dev Strict Mode runs the effect below twice, and the
+ * second run - the one whose result is shown - could get that refusal and show
+ * "invalid link" for an account that was just verified. Both runs share this
+ * promise instead, so the server sees one call and the screen gets its answer.
+ */
+const verifying = new Map<string, Promise<VerifyEmailResult>>();
+
+function verifyOnce(token: string): Promise<VerifyEmailResult> {
+  let request = verifying.get(token);
+  if (!request) {
+    request = api.registration.verifyEmail(token).then((result) => {
+      // Nothing was used up, so let a reload try again.
+      if (result.kind === "offline" || result.kind === "error") verifying.delete(token);
+      return result;
+    });
+    verifying.set(token, request);
+  }
+  return request;
+}
+
+/**
  * Reads the three things this page can arrive with:
  *
  *   ?email=   where the link was sent, shown in the "check your email" copy
@@ -35,7 +59,7 @@ export function useVerifyEmail() {
     if (!token) return;
     let active = true;
 
-    api.registration.verifyEmail(token).then((result) => {
+    verifyOnce(token).then((result) => {
       if (!active) return;
       setState({ name: "result", result });
     });
