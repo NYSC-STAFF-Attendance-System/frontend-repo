@@ -773,8 +773,18 @@ function checkFailureOf(error: unknown, staffId: string | null): AttendanceOutco
     if (day?.signOutAt) return { kind: "already_complete", day };
     return { kind: "error", message };
   }
-  if (/office/i.test(message) && /inactive|not active|deactiv|closed/i.test(message)) {
+  if (/office/i.test(message) && /inactive|not active|not accepting|deactiv|closed/i.test(message)) {
     return { kind: "office_inactive" };
+  }
+  // The office was created without a resumption time; the server refuses
+  // every sign-in there until its admin sets one. Nothing the staff member
+  // can retry, so say who can fix it.
+  if (/resumption/i.test(message)) {
+    return {
+      kind: "error",
+      message:
+        "Your office hasn't finished setting up attendance. Ask your office admin to set the resumption time in Settings, then scan again. Nothing has been recorded.",
+    };
   }
   if (/device/i.test(message)) return { kind: "wrong_device" };
   if (/\bban|deactiv|suspend|disabled/i.test(message)) return { kind: "account_banned" };
