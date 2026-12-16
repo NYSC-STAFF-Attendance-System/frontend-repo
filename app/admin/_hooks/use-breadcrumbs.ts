@@ -12,6 +12,8 @@ const sectionCrumbs: { prefix: string; label: string }[] = [
   { prefix: "/admin/attendance", label: "Attendance Management" },
   { prefix: "/admin/reports", label: "Reports" },
   { prefix: "/admin/settings", label: "Settings" },
+  { prefix: "/admin/admins", label: "Admins" },
+  { prefix: "/admin/offices", label: "Offices" },
 ];
 
 function crumbsFor(pathname: string): Crumb[] {

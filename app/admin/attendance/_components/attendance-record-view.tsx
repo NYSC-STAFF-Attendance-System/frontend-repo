@@ -48,7 +48,6 @@ export function AttendanceRecordView({ id }: { id: string }) {
             </div>
           ))}
         </dl>
-        <p className="mt-6 text-sm text-zinc-500">Corrections are not stored on the server.</p>
       </section>
     </div>
   );

@@ -128,10 +128,6 @@ export function useOfficeQr() {
     window.setTimeout(() => setCopied(false), 1800);
   }
 
-  function toggleAccepting(accepting: boolean) {
-    setStation((current) => (current ? { ...current, acceptingScans: accepting } : current));
-  }
-
   async function confirmRegenerate() {
     if (!station) return;
     setBusy(true);
@@ -177,7 +173,6 @@ export function useOfficeQr() {
     closeKiosk: () => setFilters({ view: "manage" }),
     printPoster: () => window.print(),
     copyPayload,
-    toggleAccepting,
     askRegenerate: () => setConfirming(true),
     cancelRegenerate: () => setConfirming(false),
     confirmRegenerate,

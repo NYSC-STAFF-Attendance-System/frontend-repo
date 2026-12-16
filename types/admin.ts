@@ -14,6 +14,8 @@ export type AdminOffice = {
   latitude: string;
   longitude: string;
   radiusMeters: number;
+  /** HH:MM, Africa/Lagos. Sign-ins after it are marked late. Null when unset. */
+  resumptionTime: string | null;
   isActive: boolean;
   payloadToken: string;
 };
@@ -22,6 +24,11 @@ export type AdminStaffMember = {
   id: string;
   staffId: string;
   fullName: string;
+  surname: string;
+  firstName: string;
+  middleName: string | null;
+  phone: string | null;
+  gradeLevel: number | null;
   email: string | null;
   department: string | null;
   officeId: string;
@@ -123,3 +130,96 @@ export type AdminMonthlySummaryPage = {
 export type AdminMonthlySummaryResult =
   | { kind: "success"; page: AdminMonthlySummaryPage }
   | AdminFailure;
+
+/** What an office admin may change on their own office (PATCH /api/offices/me/). */
+export type OfficeSettingsInput = {
+  latitude?: string;
+  longitude?: string;
+  radiusMeters?: number;
+  /** HH:MM */
+  resumptionTime?: string | null;
+};
+
+/** POST /api/offices/ - superuser. */
+export type CreateOfficeInput = {
+  name: string;
+  /** One of NIGERIAN_STATES. */
+  location: string;
+  latitude: string;
+  longitude: string;
+  radiusMeters: number;
+  resumptionTime: string | null;
+};
+
+/** The one-click actions on a staff record. */
+export type StaffAction = "ban" | "reactivate" | "delete" | "reset_device";
+
+export type StaffActionResult = { kind: "done"; message: string } | AdminFailure;
+
+/** Office admin edits; a superuser may only send officeId (a transfer). */
+export type StaffUpdateInput = {
+  surname?: string;
+  firstName?: string;
+  middleName?: string | null;
+  phone?: string | null;
+  gradeLevel?: number | null;
+  department?: string | null;
+  officeId?: string;
+};
+
+export type StaffUpdateResult =
+  | { kind: "success"; staff: AdminStaffMember }
+  | { kind: "invalid"; fieldErrors: Record<string, string>; message: string }
+  | AdminFailure;
+
+export type AdminInvite = {
+  id: string;
+  email: string;
+  fullName: string;
+  role: string;
+  officeName: string;
+  /** pending, accepted, revoked or expired. */
+  status: string;
+  expiresAt: string | null;
+  acceptedAt: string | null;
+  createdAt: string | null;
+};
+
+export type AdminInviteListResult = { kind: "success"; invites: AdminInvite[] } | AdminFailure;
+
+export type OfficeAdmin = {
+  id: string;
+  email: string;
+  fullName: string;
+  role: string;
+  isActive: boolean;
+  officeName: string;
+  createdAt: string | null;
+};
+
+export type OfficeAdminListResult = { kind: "success"; admins: OfficeAdmin[] } | AdminFailure;
+
+/** A done-or-failed action with the server's wording. */
+export type AdminActionResult = { kind: "done"; message: string } | AdminFailure;
+
+/** GET /api/auth/validate-invite/{token}/ - what the invite is for. */
+export type AdminInviteDetails = {
+  email: string;
+  fullName: string;
+  role: string;
+  officeName: string;
+  expiresAt: string | null;
+};
+
+export type ValidateInviteResult =
+  | { kind: "valid"; invite: AdminInviteDetails }
+  | { kind: "invalid"; message: string }
+  | { kind: "offline" }
+  | { kind: "error"; message: string };
+
+export type AcceptInviteResult =
+  | { kind: "accepted"; email: string }
+  | { kind: "weak_password"; message: string }
+  | { kind: "invalid"; message: string }
+  | { kind: "offline" }
+  | { kind: "error"; message: string };

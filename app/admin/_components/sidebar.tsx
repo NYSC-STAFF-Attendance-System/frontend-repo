@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Building2,
   ClipboardList,
+  ShieldCheck,
   FileText,
   LayoutDashboard,
   Settings,
@@ -11,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 
+import { useStaff } from "@/hooks/use-staff";
 import { cn } from "@/lib/utils";
 import { NyscLogo } from "./logo";
 
@@ -22,6 +25,12 @@ const navItems = [
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
+/** Superuser only - the API refuses these to office admins. */
+const superuserItems = [
+  { href: "/admin/offices", label: "Offices", icon: Building2 },
+  { href: "/admin/admins", label: "Admins", icon: ShieldCheck },
+];
+
 export function Sidebar({
   open,
   onClose,
@@ -30,6 +39,7 @@ export function Sidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
+  const items = useStaff().role === "super_admin" ? [...navItems, ...superuserItems] : navItems;
 
   return (
     <>
@@ -61,7 +71,7 @@ export function Sidebar({
         </div>
 
         <nav className="flex flex-1 flex-col gap-1.5">
-          {navItems.map((item) => {
+          {items.map((item) => {
             const active =
               item.href === "/admin"
                 ? pathname === "/admin"

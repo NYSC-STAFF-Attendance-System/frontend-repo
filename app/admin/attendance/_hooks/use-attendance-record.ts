@@ -21,12 +21,13 @@ function fieldsFor(row: AdminAttendanceRow) {
     ["Sign in", row.signInAt ? timeFromIso(row.signInAt) : "—"],
     ["Sign out", row.signOutAt ? timeFromIso(row.signOutAt) : "—"],
     ["Status", statusText(row.status)],
+    ["Late", row.isLate ? "Yes - after the resumption time" : "No"],
   ] as const;
 }
 
 /**
  * The attendance list is the only source for a row. This reads the row that
- * list already stored. There is no correction endpoint.
+ * list already stored.
  */
 export function useAttendanceRecord(id: string) {
   const [row, setRow] = useState<AdminAttendanceRow | null | undefined>(undefined);

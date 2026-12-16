@@ -3,19 +3,24 @@
 import Link from "next/link";
 import { Field } from "@/components/field";
 import { Button } from "@/components/ui/button";
-import { useResetPasswordForm, useResetPasswordToken } from "./use-reset-password";
+import {
+  signInPathFor,
+  useResetPasswordForm,
+  useResetPasswordLink,
+  type ResetPasswordLink,
+} from "./use-reset-password";
 
 /**
- * Reads the token, then hands a guaranteed string to the form below.
+ * Reads the link, then hands a complete one to the form below.
  *
  * Splitting it this way is what avoids a cast: inside ResetPasswordForm the
- * token is plainly a string, because a component that receives one cannot be
- * rendered without it.
+ * uid, token and role are plainly strings, because a component that receives
+ * the link cannot be rendered without them.
  */
 export function ResetPasswordView() {
-  const token = useResetPasswordToken();
+  const link = useResetPasswordLink();
 
-  if (!token) {
+  if (!link) {
     return (
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
@@ -31,10 +36,10 @@ export function ResetPasswordView() {
     );
   }
 
-  return <ResetPasswordForm token={token} />;
+  return <ResetPasswordForm link={link} />;
 }
 
-function ResetPasswordForm({ token }: { token: string }) {
+function ResetPasswordForm({ link }: { link: ResetPasswordLink }) {
   const {
     password,
     setPassword,
@@ -45,7 +50,8 @@ function ResetPasswordForm({ token }: { token: string }) {
     formError,
     done,
     submit,
-  } = useResetPasswordForm(token);
+  } = useResetPasswordForm(link);
+  const isStaff = link.role === "staff";
 
   if (done) {
     return (
@@ -53,10 +59,17 @@ function ResetPasswordForm({ token }: { token: string }) {
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold text-foreground">Password updated</h1>
           <p className="text-sm text-muted-foreground">
-            Sign in with your new password on your registered phone.
+            {isStaff
+              ? "Sign in with your new password on your registered phone."
+              : "Sign in to the dashboard with your new password."}
           </p>
         </div>
-        <Button render={<Link href="/login" />} nativeButton={false} size="xl" className="w-full">
+        <Button
+          render={<Link href={signInPathFor(link.role)} />}
+          nativeButton={false}
+          size="xl"
+          className="w-full"
+        >
           Go to sign in
         </Button>
       </div>

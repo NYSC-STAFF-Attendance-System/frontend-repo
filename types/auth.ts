@@ -58,14 +58,6 @@ export type InviteAdminResult =
   | { kind: "offline" }
   | { kind: "error"; message: string };
 
-export type VerifyAdminInviteResult =
-  | { kind: "verified"; email: string }
-  | { kind: "invalid_token" }
-  | { kind: "expired_token" }
-  | { kind: "already_verified" }
-  | { kind: "offline" }
-  | { kind: "error"; message: string };
-
 /**
  * Requesting a reset link.
  *
