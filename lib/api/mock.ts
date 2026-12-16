@@ -342,7 +342,7 @@ export const mockApi: ApiClient = {
     async updateMyOffice() {
       return { kind: "error", message: "The live API is not connected yet." };
     },
-    async setOfficeActive() {
+    async updateOffice() {
       return { kind: "error", message: "The live API is not connected yet." };
     },
     async createOffice() {

@@ -1052,11 +1052,13 @@ export const realApi: ApiClient = {
     },
 
     // PATCH /api/offices/{id}/ - superuser; only name, location, is_active.
-    async setOfficeActive({ officeId, isActive }) {
+    async updateOffice({ officeId, name, location, isActive }) {
+      const body: Json = {};
+      if (name !== undefined) body.name = name;
+      if (location !== undefined) body.location = location;
+      if (isActive !== undefined) body.is_active = isActive;
       try {
-        const response = await client.patch(`/api/offices/${encodeURIComponent(officeId)}/`, {
-          is_active: isActive,
-        });
+        const response = await client.patch(`/api/offices/${encodeURIComponent(officeId)}/`, body);
         const office = officeFrom(dataOf(response.data));
         if (!office) return { kind: "error", message: FALLBACK_MESSAGE };
         return { kind: "success", office };
