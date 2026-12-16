@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { adminFailureNotice } from "@/lib/messages";
 import type { AdminOffice } from "@/types";
 
-export function useInviteAdmin() {
+export function useInviteAdmin(onSent: () => void) {
   const staff = useStaff();
   const isSuperAdmin = staff.role === "super_admin";
   const snackbar = useSnackbar();
@@ -58,6 +58,7 @@ export function useInviteAdmin() {
       setEmail("");
       setFirstName("");
       setSurname("");
+      onSent();
       return;
     }
     const notice = adminFailureNotice(result);

@@ -1,5 +1,7 @@
 "use client"
 
+import { useState } from "react"
+
 import {
   BadgeCheck,
   Download,
@@ -17,8 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { LoadingState } from "@/components/states"
-import { InviteAdminPanel } from "./invite-admin"
 import { SeedStaffPanel } from "./seed-staff"
+import { StaffManageSheet } from "./staff-manage-sheet"
 import { STAFF_STATUSES, useStaffDirectory, type StaffRow } from "../_hooks/use-staff-directory"
 
 const statusTone: Record<string, string> = {
@@ -114,10 +116,10 @@ export function StaffDirectory() {
     filtered,
     exportList,
   } = useStaffDirectory()
+  const [managing, setManaging] = useState<StaffRow | null>(null)
 
   return (
     <div className="flex flex-col gap-6">
-      <InviteAdminPanel />
       <SeedStaffPanel onSeeded={reload} />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="max-w-2xl">
@@ -243,19 +245,20 @@ export function StaffDirectory() {
                 </th>
                 <th className="px-5 py-3 font-semibold">Registered</th>
                 <th className="px-5 py-3 font-semibold">Status</th>
+                <th className="px-5 py-3 text-right font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-10">
+                  <td colSpan={6} className="px-5 py-10">
                     <LoadingState label="Loading staff" />
                   </td>
                 </tr>
               ) : visible.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     className="px-5 py-16 text-center text-sm text-zinc-400"
                   >
                     {loadError ?? "No staff match these filters."}
@@ -299,6 +302,17 @@ export function StaffDirectory() {
                         <span className="size-1.5 rounded-full bg-current opacity-60" />
                         {staff.status}
                       </span>
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setManaging(staff)}
+                        className="rounded-lg border-zinc-200"
+                      >
+                        Manage
+                      </Button>
                     </td>
                   </tr>
                 ))
@@ -367,6 +381,16 @@ export function StaffDirectory() {
           </div>
         </div>
       </section>
+
+      {managing ? (
+        <StaffManageSheet
+          key={managing.id}
+          member={managing.member}
+          statusLabel={managing.status}
+          onClose={() => setManaging(null)}
+          onChanged={reload}
+        />
+      ) : null}
     </div>
   )
 }

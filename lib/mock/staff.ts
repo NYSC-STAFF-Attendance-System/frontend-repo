@@ -7,8 +7,6 @@ export const MOCK_STAFF_PASSWORD_HINT = "password1";
 /** Admin dashboard login uses email, not staff ID. */
 export const MOCK_ADMIN_PASSWORD = "NyscAdmin1";
 
-/** Open /invite-admin?token=admin_invite_ok to promote Chinedu to admin. */
-export const MOCK_ADMIN_INVITE_TOKEN = "admin_invite_ok";
 
 /**
  * The signed-in staff member for the staff-app prototype.

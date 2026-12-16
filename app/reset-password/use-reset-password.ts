@@ -9,11 +9,24 @@ import type { ResetPasswordResult } from "@/types";
 
 type Errors = Partial<Record<"password" | "confirm", string>>;
 
-export function useResetPasswordToken() {
-  return useSearchParams().get("token");
+/** What the emailed link carries: /reset-password?uid=&token=&role= */
+export type ResetPasswordLink = { uid: string; token: string; role: string };
+
+/** The link's three parts, or null when any is missing. */
+export function useResetPasswordLink(): ResetPasswordLink | null {
+  const params = useSearchParams();
+  const uid = params.get("uid");
+  const token = params.get("token");
+  const role = params.get("role");
+  return uid && token && role ? { uid, token, role } : null;
 }
 
-export function useResetPasswordForm(token: string) {
+/** Staff sign in at /login; every dashboard role signs in at /admin/login. */
+export function signInPathFor(role: string): string {
+  return role === "staff" ? "/login" : "/admin/login";
+}
+
+export function useResetPasswordForm(link: ResetPasswordLink) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -32,7 +45,7 @@ export function useResetPasswordForm(token: string) {
     if (Object.keys(next).length > 0) return;
 
     setSubmitting(true);
-    const result = await api.password.reset({ token, password });
+    const result = await api.password.reset({ ...link, password });
     setSubmitting(false);
 
     if (result.kind === "success") {
@@ -64,7 +77,7 @@ function messageFor(
 ): string {
   switch (result.kind) {
     case "invalid_token":
-      return "That link is not valid. Request a new one from the sign in page.";
+      return "That link is not valid or has expired. Request a new one from the sign in page.";
     case "expired_token":
       return "That link has expired. Request a new one from the sign in page.";
     case "offline":

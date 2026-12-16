@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 /**
  * Superuser invites an office admin. The server emails the accept link.
  */
-export function InviteAdminPanel() {
-  const form = useInviteAdmin();
+export function InviteAdminPanel({ onSent }: { onSent: () => void }) {
+  const form = useInviteAdmin(onSent);
 
   if (!form.isSuperAdmin) return null;
 

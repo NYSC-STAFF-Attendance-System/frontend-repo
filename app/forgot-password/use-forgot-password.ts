@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { assertNever } from "@/lib/utils";
 import type { PasswordResetRequestResult } from "@/types";
 
-export function useForgotPassword() {
+export function useForgotPassword(audience: "staff" | "admin") {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export function useForgotPassword() {
     }
     setFieldError(null);
     setSubmitting(true);
-    const result = await api.password.requestReset(email.trim());
+    const result = await api.password.requestReset({ email: email.trim(), audience });
     setSubmitting(false);
     if (result.kind === "sent") {
       setSent(true);

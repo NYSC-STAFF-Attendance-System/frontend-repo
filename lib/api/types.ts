@@ -1,4 +1,15 @@
 import type {
+  AcceptInviteResult,
+  AdminActionResult,
+  AdminInviteListResult,
+  CreateOfficeInput,
+  OfficeAdminListResult,
+  OfficeSettingsInput,
+  StaffAction,
+  StaffActionResult,
+  StaffUpdateInput,
+  StaffUpdateResult,
+  ValidateInviteResult,
   AdminAttendanceListResult,
   AdminAttendanceQuery,
   AdminExportResult,
@@ -24,7 +35,6 @@ import type {
   StaffLookupOutcome,
   StaffProfile,
   TodayResult,
-  VerifyAdminInviteResult,
   VerifyEmailResult,
 } from "@/types";
 
@@ -79,8 +89,23 @@ export type ApiClient = {
       officeId: string;
     }): Promise<InviteAdminResult>;
 
-    /** Public. Following the invite email upgrades that staff to admin. */
-    verifyAdminInvite(token: string): Promise<VerifyAdminInviteResult>;
+    /** Superuser. GET /api/invites/ - every invite, newest first. */
+    listInvites(): Promise<AdminInviteListResult>;
+
+    /** Superuser. POST /api/invites/{id}/revoke/ - pending invites only. */
+    revokeInvite(inviteId: string): Promise<AdminActionResult>;
+
+    /** Superuser. GET /api/office-admins/ */
+    listOfficeAdmins(): Promise<OfficeAdminListResult>;
+
+    /** Superuser. POST /api/office-admins/{id}/deactivate/ */
+    deactivateOfficeAdmin(adminId: string): Promise<AdminActionResult>;
+
+    /** Public. GET /api/auth/validate-invite/{token}/ - who and where. */
+    validateInvite(token: string): Promise<ValidateInviteResult>;
+
+    /** Public. POST /api/auth/accept-invite/{token}/ - sets the password. */
+    acceptInvite(input: { token: string; password: string }): Promise<AcceptInviteResult>;
 
     /** GET /api/staff/ — every staff row this admin is allowed to see. */
     listStaff(): Promise<AdminStaffListResult>;
@@ -100,11 +125,23 @@ export type ApiClient = {
      */
     getOffice(officeId?: string): Promise<AdminOfficeResult>;
 
-    /** PATCH radius_meters. The only settings field the API stores. */
-    updateOfficeRadius(input: {
-      officeId?: string;
-      radiusMeters: number;
-    }): Promise<AdminOfficeResult>;
+    /**
+     * Office admin only. PATCH /api/offices/me/ - centre, radius and
+     * resumption time. The superuser route does not accept these.
+     */
+    updateMyOffice(input: OfficeSettingsInput): Promise<AdminOfficeResult>;
+
+    /** Superuser. PATCH /api/offices/{id}/ with is_active. */
+    setOfficeActive(input: { officeId: string; isActive: boolean }): Promise<AdminOfficeResult>;
+
+    /** Superuser. POST /api/offices/ */
+    createOffice(input: CreateOfficeInput): Promise<AdminOfficeResult>;
+
+    /** POST /api/staff/{staff_id}/ban|reactivate|delete|device/ */
+    staffAction(input: { staffId: string; action: StaffAction }): Promise<StaffActionResult>;
+
+    /** PATCH /api/staff/{staff_id}/ */
+    updateStaff(input: { staffId: string; changes: StaffUpdateInput }): Promise<StaffUpdateResult>;
 
     /** The printed station QR staff scan to open /scan. */
     getOfficeQr(officeId?: string): Promise<OfficeQrResult>;
@@ -143,8 +180,18 @@ export type ApiClient = {
   };
 
   password: {
-    requestReset(email: string): Promise<PasswordResetRequestResult>;
-    reset(input: { token: string; password: string }): Promise<ResetPasswordResult>;
+    /** Emails a reset link. "admin" covers both dashboard roles. */
+    requestReset(input: {
+      email: string;
+      audience: "staff" | "admin";
+    }): Promise<PasswordResetRequestResult>;
+    /** uid, token and role all come from the emailed link. */
+    reset(input: {
+      uid: string;
+      token: string;
+      role: string;
+      password: string;
+    }): Promise<ResetPasswordResult>;
     change(input: {
       currentPassword: string;
       newPassword: string;

@@ -17,7 +17,6 @@ import {
 import { FilterSelect } from "@/app/admin/_components/filter-select";
 import { LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useOfficeQr } from "../_hooks/use-office-qr";
 import { KioskView } from "@/app/admin/settings/office-qr/_components/kiosk-view";
@@ -255,24 +254,15 @@ export function OfficeQrPanel() {
                 {active ? "Active" : "Inactive"}
               </span>
             </div>
-            <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-line/70 bg-surface-50 px-4 py-3">
-              <div>
-                <p className="text-sm font-semibold text-ink">
-                  Accept Scans at this Station
-                </p>
-                <p className="mt-0.5 text-xs text-olive-muted">
-                  Permits check-in requests for registered personnel
-                </p>
-              </div>
-              <Switch
-                checked={active}
-                disabled={qr.busy}
-                onCheckedChange={(checked) =>
-                  void qr.toggleAccepting(Boolean(checked))
-                }
-                aria-label="Accept scans at this station"
-                className="data-checked:bg-nysc"
-              />
+            <div className="mt-5 rounded-2xl border border-line/70 bg-surface-50 px-4 py-3">
+              <p className="text-sm font-semibold text-ink">
+                {active ? "Accepting scans" : "Not accepting scans"}
+              </p>
+              <p className="mt-0.5 text-xs text-olive-muted">
+                {active
+                  ? "Staff can sign in and out here. A superuser can close the office from the Offices page."
+                  : "This office is closed. A superuser can reopen it from the Offices page."}
+              </p>
             </div>
           </section>
 

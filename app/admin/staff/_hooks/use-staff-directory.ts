@@ -8,6 +8,7 @@ import { adminFailureNotice } from "@/lib/messages";
 import { DEFAULT_PAGE_SIZE, pageItems, paginate } from "@/lib/pagination";
 import { useQueryFilters } from "@/hooks/use-query-filters";
 import { useSnackbar } from "@/components/snackbar";
+import type { AdminStaffMember } from "@/types";
 
 const FILTERS = {
   q: "",
@@ -39,6 +40,8 @@ export type StaffRow = {
   status: string;
   /** The backend's raw status value, for filtering and colour. */
   statusKey: string;
+  /** The record as the server sent it, for the Manage panel. */
+  member: AdminStaffMember;
 };
 
 function labelStatus(status: string) {
@@ -91,6 +94,7 @@ export function useStaffDirectory() {
           registeredAt: staff.registeredAt ? timeFromIso(staff.registeredAt) : "",
           status: labelStatus(staff.status || "unknown"),
           statusKey: staff.status || "unknown",
+          member: staff,
         })),
       );
     });

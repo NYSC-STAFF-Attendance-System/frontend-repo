@@ -4,121 +4,132 @@ import { useEffect, useMemo, useState } from "react";
 import { useSnackbar } from "@/components/snackbar";
 import { useStaff } from "@/hooks/use-staff";
 import { api } from "@/lib/api";
+import { LATITUDE_RANGE, LONGITUDE_RANGE, checkCoordinate } from "@/lib/admin/states";
+import { requestPosition } from "@/lib/geolocation";
 import { adminFailureNotice } from "@/lib/messages";
-import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
-import {
-  hydrateRadius,
-  patchSettings,
-  resetSettings,
-  saveSettings,
-  type SettingsState,
-} from "@/lib/store/slices/settings-slice";
 import type { AdminOffice } from "@/types";
 
-function formatClock(value: string) {
-  const [hours, minutes] = value.split(":").map(Number);
-  if (Number.isNaN(hours) || Number.isNaN(minutes)) return value;
-  const mer = hours >= 12 ? "PM" : "AM";
-  const hour = hours % 12 || 12;
-  return `${String(hour).padStart(2, "0")}:${String(minutes).padStart(2, "0")} ${mer}`;
+/** The backend accepts any positive whole number; these keep it sensible. */
+export const RADIUS_LIMITS = { min: 10, max: 1000 } as const;
+
+type Draft = {
+  latitude: string;
+  longitude: string;
+  radius: string;
+  resumption: string;
+};
+
+type Errors = Partial<Record<keyof Draft, string>>;
+
+function draftFrom(office: AdminOffice): Draft {
+  return {
+    latitude: office.latitude,
+    longitude: office.longitude,
+    radius: String(office.radiusMeters),
+    resumption: office.resumptionTime ?? "",
+  };
 }
 
-function addMinutes(value: string, delta: number) {
-  const [hours, minutes] = value.split(":").map(Number);
-  const total = (hours * 60 + minutes + delta + 24 * 60) % (24 * 60);
-  const nextHour = Math.floor(total / 60);
-  const nextMinute = total % 60;
-  return `${String(nextHour).padStart(2, "0")}:${String(nextMinute).padStart(2, "0")}`;
-}
+const EMPTY: Draft = { latitude: "", longitude: "", radius: "", resumption: "" };
 
-function cutoffFrom(resumption: string, grace: string) {
-  const [hours, minutes] = resumption.split(":").map(Number);
-  const total = hours * 60 + minutes + Number(grace);
-  const h = Math.floor(total / 60) % 24;
-  const m = total % 60;
-  return formatClock(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
-}
-
-function syncLabel() {
-  const now = new Date();
-  const hours = now.getHours();
-  const minutes = now.getMinutes();
-  const mer = hours >= 12 ? "PM" : "AM";
-  const hour = hours % 12 || 12;
-  return `Today at ${String(hour).padStart(2, "0")}:${String(minutes).padStart(2, "0")} ${mer}`;
-}
-
+/**
+ * The office admin's own office: where staff may sign in from (centre and
+ * radius) and when a sign-in counts as late (resumption time). These are the
+ * only attendance settings the server stores. Superusers cannot change them
+ * through the API - they manage offices on /admin/offices instead.
+ */
 export function useSettings() {
-  const dispatch = useAppDispatch();
   const snackbar = useSnackbar();
   const staff = useStaff();
-  const settings = useAppSelector((state) => state.settings.draft);
-  const saved = useAppSelector((state) => state.settings.saved);
-  const lastSync = useAppSelector((state) => state.settings.lastSync);
-  const [offices, setOffices] = useState<AdminOffice[]>([]);
-  const [officeId, setOfficeId] = useState("");
+  const isSuperAdmin = staff.role === "super_admin";
+  const [office, setOffice] = useState<AdminOffice | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [accuracy, setAccuracy] = useState<number | null>(null);
 
   useEffect(() => {
+    if (isSuperAdmin) return;
     let active = true;
-    if (staff.role === "super_admin") {
-      api.admin.listOffices().then((result) => {
-        if (!active) return;
-        if (result.kind !== "success") {
-          const notice = adminFailureNotice(result);
-          snackbar({ tone: "error", title: notice.title, description: notice.description });
-          return;
-        }
-        setOffices(result.offices);
-        const first = result.offices[0];
-        if (!first) return;
-        setOfficeId(first.id);
-        dispatch(hydrateRadius(first.radiusMeters));
-      });
-      return () => {
-        active = false;
-      };
-    }
-
     api.admin.getOffice().then((result) => {
       if (!active) return;
       if (result.kind !== "success") {
         const notice = adminFailureNotice(result);
-        snackbar({ tone: "error", title: notice.title, description: notice.description });
+        setLoadError(notice.title);
         return;
       }
-      setOfficeId(result.office.id);
-      dispatch(hydrateRadius(result.office.radiusMeters));
+      setOffice(result.office);
+      setDraft(draftFrom(result.office));
     });
     return () => {
       active = false;
     };
-  }, [dispatch, snackbar, staff.role]);
+  }, [isSuperAdmin]);
 
   const dirty = useMemo(
-    () => JSON.stringify(settings) !== JSON.stringify(saved),
-    [saved, settings],
+    () => office !== null && JSON.stringify(draft) !== JSON.stringify(draftFrom(office)),
+    [draft, office],
   );
-  const cutoff = cutoffFrom(settings.resumption, settings.grace);
-  const barredAfter = cutoffFrom(settings.resumption, "90");
-  const checkInWindow = `Authorized ${formatClock(addMinutes(settings.resumption, -60))} — ${formatClock(addMinutes(settings.resumption, 90))}`;
-  const checkOutWindow = `Authorized ${formatClock(addMinutes(settings.closing, -30))} — ${formatClock(addMinutes(settings.closing, 60))}`;
 
-  function patch(next: Partial<SettingsState>) {
-    dispatch(patchSettings(next));
+  function patch(next: Partial<Draft>) {
+    setDraft((current) => ({ ...current, ...next }));
+    setErrors((current) => {
+      const cleared = { ...current };
+      for (const key of Object.keys(next) as (keyof Draft)[]) delete cleared[key];
+      return cleared;
+    });
   }
 
-  function chooseOffice(id: string) {
-    setOfficeId(id);
-    const office = offices.find((item) => item.id === id);
-    if (office) dispatch(hydrateRadius(office.radiusMeters));
+  async function fillFromCurrentLocation() {
+    setLocating(true);
+    const result = await requestPosition();
+    setLocating(false);
+    if (!result.ok) {
+      snackbar({
+        tone: "error",
+        title: "Couldn't get your location",
+        description:
+          result.failure.kind === "permission_denied"
+            ? "Allow location for this site in your browser settings, then try again."
+            : "Try again near a window, or type the coordinates in.",
+      });
+      return;
+    }
+    const { latitude, longitude, accuracy: metres } = result.coordinates;
+    setAccuracy(metres ?? null);
+    patch({ latitude: latitude.toFixed(6), longitude: longitude.toFixed(6) });
+  }
+
+  function reset() {
+    if (office) setDraft(draftFrom(office));
+    setErrors({});
+    setAccuracy(null);
   }
 
   async function save() {
+    const found: Errors = {};
+    const latitude = checkCoordinate(draft.latitude, LATITUDE_RANGE, "Latitude");
+    const longitude = checkCoordinate(draft.longitude, LONGITUDE_RANGE, "Longitude");
+    if ("error" in latitude) found.latitude = latitude.error;
+    if ("error" in longitude) found.longitude = longitude.error;
+    const radius = Number(draft.radius);
+    if (!Number.isInteger(radius) || radius < RADIUS_LIMITS.min || radius > RADIUS_LIMITS.max) {
+      found.radius = `Use a whole number from ${RADIUS_LIMITS.min} to ${RADIUS_LIMITS.max} metres.`;
+    }
+    if (draft.resumption && !/^\d{2}:\d{2}$/.test(draft.resumption)) {
+      found.resumption = "Use a time like 08:00.";
+    }
+    setErrors(found);
+    if (Object.keys(found).length > 0 || "error" in latitude || "error" in longitude) return;
+
     setSaving(true);
-    const result = await api.admin.updateOfficeRadius({
-      officeId: staff.role === "super_admin" ? officeId : undefined,
-      radiusMeters: settings.perimeterM,
+    const result = await api.admin.updateMyOffice({
+      latitude: latitude.value,
+      longitude: longitude.value,
+      radiusMeters: radius,
+      resumptionTime: draft.resumption || null,
     });
     setSaving(false);
     if (result.kind !== "success") {
@@ -126,35 +137,25 @@ export function useSettings() {
       snackbar({ tone: "error", title: notice.title, description: notice.description });
       return;
     }
-    dispatch(hydrateRadius(result.office.radiusMeters));
-    dispatch(saveSettings(syncLabel()));
-    snackbar({
-      tone: "success",
-      title: "Office radius saved.",
-      description: "Shift times and the other rules stay on this browser.",
-    });
-  }
-
-  function reset() {
-    dispatch(resetSettings());
+    setOffice(result.office);
+    setDraft(draftFrom(result.office));
+    setAccuracy(null);
+    snackbar({ tone: "success", title: "Office settings saved." });
   }
 
   return {
-    settings,
-    lastSync,
+    isSuperAdmin,
+    office,
+    loadError,
+    draft,
+    errors,
     dirty,
-    cutoff,
-    barredAfter,
-    checkInWindow,
-    checkOutWindow,
-    offices,
-    officeId,
-    chooseOffice,
     saving,
+    locating,
+    accuracy,
     patch,
-    save,
+    fillFromCurrentLocation,
     reset,
+    save,
   };
 }
-
-export type { SettingsState };

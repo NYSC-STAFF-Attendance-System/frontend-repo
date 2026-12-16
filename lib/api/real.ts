@@ -1,6 +1,10 @@
 import axios from "axios";
 import { NO_RESPONSE_MESSAGE } from "@/lib/messages";
 import type {
+  AdminInvite,
+  OfficeAdmin,
+  OfficeSettingsInput,
+  StaffUpdateInput,
   AdminAttendancePage,
   AdminAttendanceQuery,
   AdminAttendanceRow,
@@ -61,6 +65,11 @@ import type { ApiClient } from "./types";
  *   POST /api/attendance/check/    record Sign In or Sign Out, geofence enforced
  *   GET  /api/attendance/me/history/                  /home and /history
  *   GET  /api/attendance/me/history/monthly-summary/  /history figures
+ *   POST /api/auth/password/change/                   /profile/password
+ *
+ * Wired for passwords, public:
+ *   POST /api/auth/password-reset/          /forgot-password, role "staff"
+ *   POST /api/auth/password-reset/confirm/  /reset-password?uid=&token=&role=
  *
  * Backend field names are snake_case and the app's are camelCase. All
  * translation happens in this file, so no type or screen has to know.
@@ -106,9 +115,19 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-/** Routes that take the staff JWT: recording attendance and reading your own. */
+const PASSWORD_CHANGE_PATH = "/api/auth/password/change/";
+
+/**
+ * Routes that take the staff JWT: recording attendance, reading your own, and
+ * changing your password. The password route also takes the dashboard JWT,
+ * but only staff can reach the change-password screen.
+ */
 function needsStaffToken(path: string): boolean {
-  return path.startsWith("/api/attendance/check") || path.startsWith("/api/attendance/me/");
+  return (
+    path.startsWith("/api/attendance/check") ||
+    path.startsWith("/api/attendance/me/") ||
+    path.startsWith(PASSWORD_CHANGE_PATH)
+  );
 }
 
 /**
@@ -185,11 +204,6 @@ client.interceptors.response.use(
     return Promise.reject(error);
   },
 );
-
-/** Placeholder until each method is wired. Keeps the no-throw contract. */
-function pending(): { kind: "error"; message: string } {
-  return { kind: "error", message: "The live API is not connected yet." };
-}
 
 const FALLBACK_MESSAGE = "Something went wrong. Please try again.";
 
@@ -330,6 +344,8 @@ function officeFrom(value: unknown): AdminOffice | null {
     latitude: text(value.latitude) ?? "",
     longitude: text(value.longitude) ?? "",
     radiusMeters: numberOf(value.radius_meters) ?? 0,
+    // The server sends HH:MM:SS; the time input wants HH:MM.
+    resumptionTime: text(value.resumption_time)?.slice(0, 5) ?? null,
     isActive: value.is_active !== false,
     payloadToken: text(value.payload_token) ?? "",
   };
@@ -358,6 +374,11 @@ function staffFrom(value: Json): AdminStaffMember {
     id: text(value.id) ?? "",
     staffId: text(value.staff_id) ?? "",
     fullName: fullNameOf(value),
+    surname: text(value.surname) ?? "",
+    firstName: text(value.first_name) ?? "",
+    middleName: text(value.middlename),
+    phone: text(value.phone),
+    gradeLevel: numberOf(value.grade_level),
     email: text(value.email),
     department: text(value.department),
     officeId: text(value.office_id) ?? "",
@@ -426,6 +447,75 @@ function attendanceParams(query: AdminAttendanceQuery & { format?: string }) {
  * Office admin is locked to /me/. Superuser must name an office, except when
  * asking for the list.
  */
+function inviteFrom(value: Json): AdminInvite {
+  return {
+    id: text(value.id) ?? "",
+    email: text(value.email) ?? "",
+    fullName: fullNameOf(value),
+    role: text(value.role) ?? "",
+    officeName: text(value.office_name) ?? "",
+    status: text(value.status) ?? "",
+    expiresAt: text(value.expires_at),
+    acceptedAt: text(value.accepted_at),
+    createdAt: text(value.created_at),
+  };
+}
+
+function officeAdminFrom(value: Json): OfficeAdmin {
+  return {
+    id: text(value.id) ?? "",
+    email: text(value.email) ?? "",
+    fullName: fullNameOf(value),
+    role: text(value.role) ?? "",
+    isActive: value.is_active !== false,
+    officeName: text(value.office_name) ?? "",
+    createdAt: text(value.created_at),
+  };
+}
+
+/** OfficeSettingsInput as the PATCH body, leaving out what was not given. */
+function officeSettingsBody(input: OfficeSettingsInput): Json {
+  const body: Json = {};
+  if (input.latitude !== undefined) body.latitude = input.latitude;
+  if (input.longitude !== undefined) body.longitude = input.longitude;
+  if (input.radiusMeters !== undefined) body.radius_meters = input.radiusMeters;
+  if (input.resumptionTime !== undefined) body.resumption_time = input.resumptionTime;
+  return body;
+}
+
+/** StaffUpdateInput as the PATCH body, leaving out what was not given. */
+function staffUpdateBody(changes: StaffUpdateInput): Json {
+  const body: Json = {};
+  if (changes.surname !== undefined) body.surname = changes.surname;
+  if (changes.firstName !== undefined) body.first_name = changes.firstName;
+  if (changes.middleName !== undefined) body.middlename = changes.middleName;
+  if (changes.phone !== undefined) body.phone = changes.phone;
+  if (changes.gradeLevel !== undefined) body.grade_level = changes.gradeLevel;
+  if (changes.department !== undefined) body.department = changes.department;
+  if (changes.officeId !== undefined) body.office_id = changes.officeId;
+  return body;
+}
+
+const STAFF_ACTION_PATHS = {
+  ban: "ban",
+  reactivate: "reactivate",
+  delete: "delete",
+  reset_device: "device",
+} as const;
+
+/** A POST that returns only a message, as an AdminActionResult. */
+async function adminAction(
+  path: string,
+  fallback: string,
+): Promise<{ kind: "done"; message: string } | { kind: "offline" } | { kind: "forbidden" } | { kind: "error"; message: string }> {
+  try {
+    const response = await client.post(path);
+    return { kind: "done", message: envelopeMessage(response.data) ?? fallback };
+  } catch (error) {
+    return failureOf(error);
+  }
+}
+
 function officeUrl(officeId: string | undefined, suffix = "/"): string | null {
   const role: AdminRole | undefined = readAdminSession()?.role;
   if (role === "superuser") {
@@ -566,8 +656,6 @@ function coordinate(value: number): string {
   return value.toFixed(6);
 }
 
-const PASSWORDS_UNAVAILABLE =
-  "Password changes are not available yet. Ask your office admin if you need help signing in.";
 
 /** Today's record from the ones this browser has kept, or null. */
 function keptToday(staffId: string): AttendanceDay | null {
@@ -803,8 +891,83 @@ export const realApi: ApiClient = {
       }
     },
 
-    async verifyAdminInvite() {
-      return pending();
+    // GET /api/invites/
+    async listInvites() {
+      try {
+        const response = await client.get("/api/invites/");
+        return { kind: "success", invites: rowsOf(response.data).map(inviteFrom) };
+      } catch (error) {
+        return failureOf(error);
+      }
+    },
+
+    // POST /api/invites/{id}/revoke/
+    async revokeInvite(inviteId) {
+      return adminAction(`/api/invites/${encodeURIComponent(inviteId)}/revoke/`, "Invite revoked.");
+    },
+
+    // GET /api/office-admins/
+    async listOfficeAdmins() {
+      try {
+        const response = await client.get("/api/office-admins/");
+        return { kind: "success", admins: rowsOf(response.data).map(officeAdminFrom) };
+      } catch (error) {
+        return failureOf(error);
+      }
+    },
+
+    // POST /api/office-admins/{id}/deactivate/
+    async deactivateOfficeAdmin(adminId) {
+      return adminAction(
+        `/api/office-admins/${encodeURIComponent(adminId)}/deactivate/`,
+        "Admin deactivated.",
+      );
+    },
+
+    // GET /api/auth/validate-invite/{token}/ - public. Unknown, used, revoked
+    // and expired invites are all one 400 with the reason in the message.
+    async validateInvite(token) {
+      try {
+        const response = await client.get(
+          `/api/auth/validate-invite/${encodeURIComponent(token.trim())}/`,
+        );
+        const data = payloadOf(response.data);
+        return {
+          kind: "valid",
+          invite: {
+            email: text(data.email) ?? "",
+            fullName: fullNameOf(data),
+            role: text(data.role) ?? "office_admin",
+            officeName: text(data.office_name) ?? "",
+            expiresAt: text(data.expires_at),
+          },
+        };
+      } catch (error) {
+        if (isOffline(error)) return { kind: "offline" };
+        const status = statusOf(error);
+        const message = messageOf(error) ?? FALLBACK_MESSAGE;
+        if (status === 400 || status === 404) return { kind: "invalid", message };
+        return { kind: "error", message };
+      }
+    },
+
+    // POST /api/auth/accept-invite/{token}/ - public.
+    async acceptInvite({ token, password }) {
+      try {
+        const response = await client.post(
+          `/api/auth/accept-invite/${encodeURIComponent(token.trim())}/`,
+          { password },
+        );
+        const data = payloadOf(response.data);
+        return { kind: "accepted", email: text(data.email) ?? "" };
+      } catch (error) {
+        if (isOffline(error)) return { kind: "offline" };
+        const fields = fieldErrorsOf(error);
+        if (fields.password) return { kind: "weak_password", message: fields.password };
+        const message = messageOf(error) ?? FALLBACK_MESSAGE;
+        if (statusOf(error) === 400) return { kind: "invalid", message };
+        return { kind: "error", message };
+      }
     },
 
     async listStaff() {
@@ -866,16 +1029,77 @@ export const realApi: ApiClient = {
       }
     },
 
-    async updateOfficeRadius({ officeId, radiusMeters }) {
-      const path = officeUrl(officeId);
-      if (!path) return { kind: "error", message: "Choose an office first." };
+    // PATCH /api/offices/me/ - office admin only.
+    async updateMyOffice(input) {
       try {
-        const response = await client.patch(path, { radius_meters: radiusMeters });
+        const response = await client.patch("/api/offices/me/", officeSettingsBody(input));
         const office = officeFrom(dataOf(response.data));
         if (!office) return { kind: "error", message: FALLBACK_MESSAGE };
         return { kind: "success", office };
       } catch (error) {
         return failureOf(error);
+      }
+    },
+
+    // PATCH /api/offices/{id}/ - superuser; only name, location, is_active.
+    async setOfficeActive({ officeId, isActive }) {
+      try {
+        const response = await client.patch(`/api/offices/${encodeURIComponent(officeId)}/`, {
+          is_active: isActive,
+        });
+        const office = officeFrom(dataOf(response.data));
+        if (!office) return { kind: "error", message: FALLBACK_MESSAGE };
+        return { kind: "success", office };
+      } catch (error) {
+        return failureOf(error);
+      }
+    },
+
+    // POST /api/offices/ - superuser.
+    async createOffice(input) {
+      try {
+        const response = await client.post("/api/offices/", {
+          name: input.name,
+          location: input.location,
+          latitude: input.latitude,
+          longitude: input.longitude,
+          radius_meters: input.radiusMeters,
+          resumption_time: input.resumptionTime,
+          is_active: true,
+        });
+        const office = officeFrom(dataOf(response.data));
+        if (!office) return { kind: "error", message: FALLBACK_MESSAGE };
+        return { kind: "success", office };
+      } catch (error) {
+        return failureOf(error);
+      }
+    },
+
+    // POST /api/staff/{staff_id}/ban|reactivate|delete|device/
+    async staffAction({ staffId, action }) {
+      return adminAction(
+        `/api/staff/${encodeURIComponent(staffId)}/${STAFF_ACTION_PATHS[action]}/`,
+        "Done.",
+      );
+    },
+
+    // PATCH /api/staff/{staff_id}/
+    async updateStaff({ staffId, changes }) {
+      try {
+        const response = await client.patch(
+          `/api/staff/${encodeURIComponent(staffId)}/`,
+          staffUpdateBody(changes),
+        );
+        const data = dataOf(response.data);
+        if (!isRecord(data)) return { kind: "error", message: FALLBACK_MESSAGE };
+        return { kind: "success", staff: staffFrom(data) };
+      } catch (error) {
+        if (isOffline(error)) return { kind: "offline" };
+        if (statusOf(error) === 403) return { kind: "forbidden" };
+        const fieldErrors = fieldErrorsOf(error);
+        const message = messageOf(error) ?? FALLBACK_MESSAGE;
+        if (statusOf(error) === 400) return { kind: "invalid", fieldErrors, message };
+        return { kind: "error", message };
       }
     },
 
@@ -1081,17 +1305,72 @@ export const realApi: ApiClient = {
     },
   },
 
-  // No backend endpoints for passwords yet. Worded for the staff member, who
-  // can do something about it, rather than for a developer.
   password: {
-    async requestReset() {
-      return { kind: "error", message: PASSWORDS_UNAVAILABLE };
+    // POST /api/auth/password-reset/ - public. Always 200 for a well-formed
+    // email, whether or not an active account has it, so the screen never
+    // reveals who is registered.
+    // The backend matches email and role together. An admin does not pick a
+    // role on the form, so both dashboard roles are asked; only a matching
+    // account gets an email.
+    async requestReset({ email, audience }) {
+      const roles = audience === "staff" ? ["staff"] : ["office_admin", "superuser"];
+      try {
+        await Promise.all(
+          roles.map((role) => client.post("/api/auth/password-reset/", { email, role })),
+        );
+        return { kind: "sent" };
+      } catch (error) {
+        if (isOffline(error)) return { kind: "offline" };
+        if (statusOf(error) === 429) {
+          return { kind: "rate_limited", retryAfterSeconds: retryAfterOf(error) };
+        }
+        const fields = fieldErrorsOf(error);
+        return { kind: "error", message: fields.email ?? messageOf(error) ?? FALLBACK_MESSAGE };
+      }
     },
-    async reset() {
-      return { kind: "error", message: PASSWORDS_UNAVAILABLE };
+
+    // POST /api/auth/password-reset/confirm/ - public. A bad, used or expired
+    // link is one error on `token`; the backend does not say which.
+    async reset({ uid, token, role, password }) {
+      try {
+        await client.post("/api/auth/password-reset/confirm/", {
+          uid,
+          token,
+          role,
+          new_password: password,
+        });
+        return { kind: "success" };
+      } catch (error) {
+        if (isOffline(error)) return { kind: "offline" };
+        const fields = fieldErrorsOf(error);
+        if (fields.token || fields.uid || fields.role) return { kind: "invalid_token" };
+        if (fields.newPassword) return { kind: "weak_password", message: fields.newPassword };
+        if (statusOf(error) === 429) {
+          return { kind: "error", message: "Too many attempts. Try again in a few minutes." };
+        }
+        return { kind: "error", message: messageOf(error) ?? FALLBACK_MESSAGE };
+      }
     },
-    async change() {
-      return { kind: "error", message: PASSWORDS_UNAVAILABLE };
+
+    // POST /api/auth/password/change/ - staff JWT.
+    async change({ currentPassword, newPassword }) {
+      try {
+        await client.post(PASSWORD_CHANGE_PATH, {
+          current_password: currentPassword,
+          new_password: newPassword,
+        });
+        return { kind: "success" };
+      } catch (error) {
+        const fields = fieldErrorsOf(error);
+        if (statusOf(error) === 400) {
+          if (fields.currentPassword) return { kind: "wrong_current_password" };
+          if (fields.newPassword) return { kind: "weak_password", message: fields.newPassword };
+        }
+        if (statusOf(error) === 429) {
+          return { kind: "error", message: "Too many attempts. Try again in a few minutes." };
+        }
+        return staffReadFailureOf(error);
+      }
     },
   },
 

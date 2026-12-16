@@ -84,6 +84,15 @@ export function AdminLoginView() {
           </Button>
         </form>
 
+        <p className="mt-6 text-center text-sm">
+          <Link
+            href="/forgot-password?for=admin"
+            className="text-primary underline-offset-4 hover:underline"
+          >
+            Forgot your password?
+          </Link>
+        </p>
+
         {/* For staff who land here by mistake. Without it they would try their
             staff ID, get "not correct", and assume their account is broken. */}
         <p className="mt-6 text-center text-sm text-muted-foreground">

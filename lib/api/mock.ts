@@ -1,7 +1,6 @@
 import type { ApiClient } from "./types";
 import type { AttendanceDay, AttendanceOutcome, ScanResolution } from "@/types";
 import {
-  MOCK_ADMIN_INVITE_TOKEN,
   MOCK_ADMIN_PASSWORD,
   MOCK_ROTATED_TOKEN,
   defaultOfficeQrStation,
@@ -40,7 +39,6 @@ import type { StaffProfile, StaffRole } from "@/types";
  *     a staff ID, or a non-admin email               invalid_credentials
  *
  *   admin invite
- *     /invite-admin?token=admin_invite_ok            promotes Chinedu to admin
  *
  *   lookupStaffId
  *     0842   found
@@ -341,7 +339,37 @@ export const mockApi: ApiClient = {
     async getOffice() {
       return { kind: "error", message: "The live API is not connected yet." };
     },
-    async updateOfficeRadius() {
+    async updateMyOffice() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async setOfficeActive() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async createOffice() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async staffAction() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async updateStaff() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async listInvites() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async revokeInvite() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async listOfficeAdmins() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async deactivateOfficeAdmin() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async validateInvite() {
+      return { kind: "error", message: "The live API is not connected yet." };
+    },
+    async acceptInvite() {
       return { kind: "error", message: "The live API is not connected yet." };
     },
     async listAttendance() {
@@ -352,28 +380,6 @@ export const mockApi: ApiClient = {
     },
     async monthlySummary() {
       return { kind: "error", message: "The live API is not connected yet." };
-    },
-
-    async verifyAdminInvite(token) {
-      await wait();
-      if (!token) return { kind: "invalid_token" };
-      if (token === "expired") return { kind: "expired_token" };
-
-      const invites = readStore<Record<string, string>>(INVITES_KEY, {});
-      const staffId =
-        token === MOCK_ADMIN_INVITE_TOKEN ? mockStaff.staffId : invites[token];
-      if (!staffId) return { kind: "invalid_token" };
-
-      const account = mockAccounts.find((item) => item.staffId === staffId);
-      if (!account) return { kind: "invalid_token" };
-
-      const current = withRole(account);
-      if (!isAdminRole(current.role)) {
-        writeStore(ROLE_KEY, { ...roleOverrides(), [staffId]: "admin" });
-      }
-      // Keep the token. React Strict Mode calls this twice; deleting it would
-      // make the second call look like an invalid link.
-      return { kind: "verified", email: account.email };
     },
 
     async getOfficeQr() {
@@ -461,10 +467,10 @@ export const mockApi: ApiClient = {
       return { kind: "sent" };
     },
 
-    async reset({ token, password }) {
+    async reset({ uid, token, password }) {
       await wait();
       if (token === "expired") return { kind: "expired_token" };
-      if (!token) return { kind: "invalid_token" };
+      if (!token || !uid) return { kind: "invalid_token" };
       if (password.length < 8) {
         return { kind: "weak_password", message: "Use at least 8 characters." };
       }
