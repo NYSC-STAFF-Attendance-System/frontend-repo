@@ -165,6 +165,8 @@ export function useOfficeQr() {
     copied,
     confirming,
     busy,
+    /** Only the office's own admin may issue a new code; the API refuses superusers. */
+    canRegenerate: staff.role !== "super_admin",
     view: filters.view,
     officeId: officeId || station?.officeId || "",
     officeOptions,

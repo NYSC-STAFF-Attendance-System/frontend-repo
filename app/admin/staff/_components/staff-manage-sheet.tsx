@@ -32,7 +32,8 @@ export function StaffManageSheet({
     onChanged()
     onClose()
   })
-  const actions = actionsFor(member.status)
+  // Ban, reactivate, delete and device reset are office-admin only on the API.
+  const actions = manage.isSuperAdmin ? [] : actionsFor(member.status)
   const editable = member.status !== "deleted"
 
   return (
@@ -115,7 +116,9 @@ export function StaffManageSheet({
             </section>
           ) : (
             <p className="border-t border-zinc-100 pt-5 text-sm text-zinc-500">
-              This record was deleted. Nothing more can be changed.
+              {member.status === "deleted"
+                ? "This record was deleted. Nothing more can be changed."
+                : "Reset device, ban, reactivate and delete are done by this staff member's office admin."}
             </p>
           )}
         </div>

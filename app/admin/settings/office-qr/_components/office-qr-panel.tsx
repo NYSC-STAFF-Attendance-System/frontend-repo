@@ -212,15 +212,18 @@ export function OfficeQrPanel() {
               <Expand data-icon="inline-start" className="size-4" />
               Lobby
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={qr.askRegenerate}
-              className="h-11 rounded-xl text-olive-muted hover:text-ink"
-            >
-              <RefreshCw data-icon="inline-start" className="size-4" />
-            </Button>
+            {qr.canRegenerate ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={qr.askRegenerate}
+                aria-label="Regenerate QR code"
+                className="h-11 rounded-xl text-olive-muted hover:text-ink"
+              >
+                <RefreshCw data-icon="inline-start" className="size-4" />
+              </Button>
+            ) : null}
           </div>
         </section>
 
