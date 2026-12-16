@@ -131,8 +131,13 @@ export type ApiClient = {
      */
     updateMyOffice(input: OfficeSettingsInput): Promise<AdminOfficeResult>;
 
-    /** Superuser. PATCH /api/offices/{id}/ with is_active. */
-    setOfficeActive(input: { officeId: string; isActive: boolean }): Promise<AdminOfficeResult>;
+    /** Superuser. PATCH /api/offices/{id}/ - only name, state and open/closed. */
+    updateOffice(input: {
+      officeId: string;
+      name?: string;
+      location?: string;
+      isActive?: boolean;
+    }): Promise<AdminOfficeResult>;
 
     /** Superuser. POST /api/offices/ */
     createOffice(input: CreateOfficeInput): Promise<AdminOfficeResult>;

@@ -43,6 +43,10 @@ export function useOffices() {
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [toggling, setToggling] = useState<AdminOffice | null>(null);
+  const [editing, setEditing] = useState<AdminOffice | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editState, setEditState] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(() => setRevision((current) => current + 1), []);
@@ -128,7 +132,7 @@ export function useOffices() {
   async function confirmToggle() {
     if (!toggling) return;
     setBusy(true);
-    const result = await api.admin.setOfficeActive({ officeId: toggling.id, isActive: !toggling.isActive });
+    const result = await api.admin.updateOffice({ officeId: toggling.id, isActive: !toggling.isActive });
     setBusy(false);
     setToggling(null);
     if (result.kind !== "success") {
@@ -143,8 +147,52 @@ export function useOffices() {
     reload();
   }
 
+  function openEdit(office: AdminOffice) {
+    setEditing(office);
+    setEditName(office.name);
+    setEditState(office.location);
+    setEditError(null);
+  }
+
+  async function saveEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const name = editName.trim();
+    if (!name) {
+      setEditError("Enter the office name.");
+      return;
+    }
+    const changes: { name?: string; location?: string } = {};
+    if (name !== editing.name) changes.name = name;
+    if (editState && editState !== editing.location) changes.location = editState;
+    if (Object.keys(changes).length === 0) {
+      setEditing(null);
+      return;
+    }
+    setBusy(true);
+    const result = await api.admin.updateOffice({ officeId: editing.id, ...changes });
+    setBusy(false);
+    if (result.kind !== "success") {
+      const notice = adminFailureNotice(result);
+      snackbar({ tone: "error", title: notice.title, description: notice.description });
+      return;
+    }
+    snackbar({ tone: "success", title: "Office updated." });
+    setEditing(null);
+    reload();
+  }
+
   return {
     isSuperAdmin,
+    editing,
+    setEditing,
+    openEdit,
+    editName,
+    setEditName,
+    editState,
+    setEditState,
+    editError,
+    saveEdit,
     offices,
     loading,
     loadError,

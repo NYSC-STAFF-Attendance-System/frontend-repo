@@ -101,7 +101,16 @@ export function OfficesPanel() {
                         {office.isActive ? "Open" : "Closed"}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => offices.openEdit(office)}
+                        className="mr-2 rounded-lg border-zinc-200"
+                      >
+                        Edit
+                      </Button>
                       <Button
                         type="button"
                         variant="outline"
@@ -124,6 +133,7 @@ export function OfficesPanel() {
       </section>
 
       {offices.creating ? <CreateOfficeSheet offices={offices} /> : null}
+      {offices.editing ? <EditOfficeSheet offices={offices} /> : null}
 
       {offices.toggling ? (
         <ConfirmDialog
@@ -142,6 +152,55 @@ export function OfficesPanel() {
         />
       ) : null}
     </div>
+  )
+}
+
+function EditOfficeSheet({ offices }: { offices: ReturnType<typeof useOffices> }) {
+  const office = offices.editing
+  if (!office) return null
+  return (
+    <Sheet open onOpenChange={(open) => (open ? undefined : offices.setEditing(null))}>
+      <SheetContent side="right" className="overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>Edit office</SheetTitle>
+          <SheetDescription>
+            Rename the office or correct its state. Its location, radius and resumption time
+            are set by the office&apos;s admin in Settings.
+          </SheetDescription>
+        </SheetHeader>
+        <form onSubmit={(event) => void offices.saveEdit(event)} noValidate className="flex flex-col gap-4 px-4 pb-8">
+          <div>
+            <Label htmlFor="edit-office-name" className="text-xs font-semibold text-zinc-600">
+              Office name
+            </Label>
+            <Input
+              id="edit-office-name"
+              value={offices.editName}
+              onChange={(event) => offices.setEditName(event.target.value)}
+              aria-invalid={Boolean(offices.editError)}
+              className="mt-1.5 h-10 rounded-xl"
+            />
+            {offices.editError ? <p className="mt-1 text-xs text-destructive">{offices.editError}</p> : null}
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-zinc-600">State</Label>
+            <FilterSelect
+              aria-label="State"
+              value={offices.editState || "none"}
+              onChange={(value) => offices.setEditState(value === "none" ? "" : value)}
+              options={[
+                { value: "none", label: "Choose a state" },
+                ...NIGERIAN_STATES.map((state) => ({ value: state, label: state })),
+              ]}
+              className="mt-1.5 h-10 rounded-xl"
+            />
+          </div>
+          <Button type="submit" disabled={offices.busy} className="mt-2 h-11 rounded-xl bg-nysc text-white hover:bg-nysc/90">
+            {offices.busy ? "Saving..." : "Save changes"}
+          </Button>
+        </form>
+      </SheetContent>
+    </Sheet>
   )
 }
 
